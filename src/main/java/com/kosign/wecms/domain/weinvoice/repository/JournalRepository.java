@@ -136,7 +136,12 @@ public class JournalRepository {
             tpl = rs.getString("raw_tpl");
             no = rs.getString("raw_no");
         }
-        if (kind == null) kind = tthai == 2 ? 1 : tthai == 3 ? 2 : null;
+        // No ternary here: `tthai == 2 ? 1 : tthai == 3 ? 2 : null` is typed int and unboxes the null (NPE on every
+        // ordinary invoice — SIT WBE9999, docs/bugs/weinvoice-auto-journal-open-npe-fix-2026-12-02.md).
+        if (kind == null) {
+            if (tthai == 2) kind = 1;
+            else if (tthai == 3) kind = 2;
+        }
         if (sym != null && no != null && kind != null && (kind == 1 || kind == 2)) {
             if (sym.matches("^[0-9][A-Za-z0-9]{6}$")) {
                 if (tpl == null) tpl = sym.substring(0, 1);
