@@ -11,12 +11,14 @@ import com.kosign.wecms.domain.weinvoice.common.WeInvoiceIds;
 import com.kosign.wecms.domain.weinvoice.dto.ExportZipRequest;
 import com.kosign.wecms.domain.weinvoice.dto.InvoiceFilter;
 import com.kosign.wecms.domain.weinvoice.dto.InvoiceRow;
+import com.kosign.wecms.domain.weinvoice.journal.JournalModel.Inv;
 import com.kosign.wecms.domain.weinvoice.repository.CompanyConnectionRepository.CompanyRow;
 import com.kosign.wecms.domain.weinvoice.repository.InvoiceCriteria;
 import com.kosign.wecms.domain.weinvoice.repository.InvoiceDetailRepository;
 import com.kosign.wecms.domain.weinvoice.repository.InvoiceDetailRepository.ExportFileRow;
 import com.kosign.wecms.domain.weinvoice.repository.InvoiceDetailRepository.ItemRow;
 import com.kosign.wecms.domain.weinvoice.repository.InvoiceQueryRepository;
+import com.kosign.wecms.domain.weinvoice.repository.JournalRepository;
 import com.kosign.wecms.domain.weinvoice.repository.PackRepository;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
@@ -70,10 +72,13 @@ public class InvoiceExportService {
     private final ExcelWorkbookWriter writer;
     private final MessageResolver messages;
     private final PackRepository pack;
+    private final JournalRepository journal;
 
     public InvoiceExportService(InvoiceQueryService queries, InvoiceQueryRepository invoices,
                                 InvoiceDetailRepository details, CompanyAccessGuard guard, StoredFiles storage,
-                                ExcelWorkbookWriter writer, MessageResolver messages, PackRepository pack) {
+                                ExcelWorkbookWriter writer, MessageResolver messages, PackRepository pack,
+                                JournalRepository journal) {
+        this.journal = journal;
         this.queries = queries;
         this.invoices = invoices;
         this.details = details;
@@ -95,13 +100,16 @@ public class InvoiceExportService {
             throw new BusinessException("WBE3021", count, ExcelExportService.MAX_ROWS);
         }
         List<InvoiceRow> rows = invoices.list(c, 0, (int) Math.max(count, 1));
-        Map<Long, List<ItemRow>> items = itemsOf(rows.stream().map(r -> Long.parseLong(r.id())).toList());
+        List<Long> rowIds = rows.stream().map(r -> Long.parseLong(r.id())).toList();
+        Map<Long, List<ItemRow>> items = itemsOf(rowIds);
+        // §3.14 reconciled line tax + one line per fee in the detail sheets (UI Spec v1.2 B12).
+        Map<Long, Inv> invs = invsOf(c.mst(), rowIds);
         String dir = c.engineDirection() == null ? "TatCa" : "ban".equals(c.engineDirection()) ? "BanRa" : "MuaVao";
         headers(response, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                 "WeInvoice_" + dir + "_" + c.mst() + "_" + (c.from() == null ? "" : c.from()) + "_"
                         + (c.to() == null ? "" : c.to()) + ".xlsx");
         try (OutputStream out = response.getOutputStream()) {
-            InvoiceWorkbook.write(out, InvoiceWorkbook.invoiceSheets(rows, items));
+            InvoiceWorkbook.write(out, InvoiceWorkbook.invoiceSheets(rows, items, invs));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -168,6 +176,18 @@ public class InvoiceExportService {
     }
 
     /** XML lines of many invoices, read in chunks (one IN list per chunk). */
+    /** Journal view (lines, per-rate totals, fees) of the invoices, by engine id — chunked like {@link #itemsOf}. */
+    Map<Long, Inv> invsOf(String mst, List<Long> ids) {
+        Map<Long, Inv> out = new java.util.HashMap<>();
+        if (journal == null || mst == null) return out;
+        for (int i = 0; i < ids.size(); i += 5_000) {
+            for (Inv inv : journal.invoicesById(mst, ids.subList(i, Math.min(ids.size(), i + 5_000)))) {
+                out.put(inv.id(), inv);
+            }
+        }
+        return out;
+    }
+
     Map<Long, List<ItemRow>> itemsOf(List<Long> ids) {
         Map<Long, List<ItemRow>> out = new java.util.HashMap<>();
         for (int i = 0; i < ids.size(); i += 5_000) {

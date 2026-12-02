@@ -1,6 +1,9 @@
 package com.kosign.wecms.domain.weinvoice.service;
 
 import com.kosign.wecms.domain.weinvoice.dto.InvoiceRow;
+import com.kosign.wecms.domain.weinvoice.journal.JournalModel.Fee;
+import com.kosign.wecms.domain.weinvoice.journal.JournalModel.Inv;
+import com.kosign.wecms.domain.weinvoice.journal.VatReconciler;
 import com.kosign.wecms.domain.weinvoice.repository.InvoiceDetailRepository.ItemRow;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
@@ -33,6 +36,10 @@ import java.util.Set;
  * <p>UI Spec v1.2 §3.11 / §3.13 (2026-11-27): amounts stay in the invoice currency, so the money headers carry no "(₫)"
  * and the sheets add Loại tiền, Tỷ giá, Phí / lệ phí, Tổng quy đổi (VND) and Số PO; a detail sheet adds one fee line
  * (no VAT) per invoice that has fees.
+ *
+ * <p>2026-12-02 (UI Spec v1.2 §3.11 / B12, prototype {@code exporter.ts} uses {@code vatCheck}): a detail line's tax is
+ * the §3.14 reconciled tax ({@link VatReconciler}, source XML — same value as the items popup and the auto-journal),
+ * one fee line per {@code LPhi} (tax 0), and Đơn giá keeps up to 6 decimals ({@code #,##0.######}).
  */
 public final class InvoiceWorkbook {
 
@@ -63,17 +70,31 @@ public final class InvoiceWorkbook {
 
     /** One sheet: note, header, rows (String / Number / LocalDate / null), widths, which columns are money. */
     public record SheetData(String name, String note, List<String> header, List<List<Object>> rows, int[] widths,
-                            Set<Integer> moneyCols) {
+                            Set<Integer> moneyCols, Set<Integer> priceCols) {
+
+        public SheetData(String name, String note, List<String> header, List<List<Object>> rows, int[] widths,
+                         Set<Integer> moneyCols) {
+            this(name, note, header, rows, widths, moneyCols, Set.of());
+        }
     }
 
     // ------------------------------------------------------------------ §3.11
 
     /** Sheets Tổng hợp + Chi tiết bán ra / mua vào (a detail sheet only for a direction present in {@code rows}). */
     public static List<SheetData> invoiceSheets(List<InvoiceRow> rows, Map<Long, List<ItemRow>> items) {
+        return invoiceSheets(rows, items, Map.of());
+    }
+
+    /**
+     * Same, with the journal view of each invoice ({@code invs}, by engine id) so the detail lines carry the reconciled
+     * tax and one row per fee; an invoice missing from {@code invs} keeps the XML tax and a single fee row.
+     */
+    public static List<SheetData> invoiceSheets(List<InvoiceRow> rows, Map<Long, List<ItemRow>> items,
+                                                Map<Long, Inv> invs) {
         List<SheetData> out = new ArrayList<>();
         out.add(summary(rows));
-        if (rows.stream().anyMatch(r -> "sales".equals(r.direction()))) out.add(detail(rows, items, "sales"));
-        if (rows.stream().anyMatch(r -> !"sales".equals(r.direction()))) out.add(detail(rows, items, "purchase"));
+        if (rows.stream().anyMatch(r -> "sales".equals(r.direction()))) out.add(detail(rows, items, "sales", invs));
+        if (rows.stream().anyMatch(r -> !"sales".equals(r.direction()))) out.add(detail(rows, items, "purchase", invs));
         return out;
     }
 
@@ -114,6 +135,11 @@ public final class InvoiceWorkbook {
 
     /** One row per XML line of the invoices of one direction ({@code sales} / {@code purchase}). */
     static SheetData detail(List<InvoiceRow> rows, Map<Long, List<ItemRow>> items, String direction) {
+        return detail(rows, items, direction, Map.of());
+    }
+
+    static SheetData detail(List<InvoiceRow> rows, Map<Long, List<ItemRow>> items, String direction,
+                            Map<Long, Inv> invs) {
         boolean sales = "sales".equals(direction);
         String who = sales ? "người mua" : "người bán";
         List<String> header = List.of("STT", "Ngày HĐ", "Ký hiệu mẫu", "Ký hiệu HĐ", "Số HĐ", "MST " + who, "Tên " + who,
@@ -125,7 +151,11 @@ public final class InvoiceWorkbook {
             if (sales != "sales".equals(r.direction())) continue;
             List<Object> head = List.of(date(r.issueDate()), number(r.templateNo()), r.symbol(), number(r.number()),
                     blankToEmpty(sales ? r.buyerTaxId() : r.sellerTaxId()), blankToEmpty(sales ? r.buyerName() : r.sellerName()));
-            List<ItemRow> lines = items.getOrDefault(Long.parseLong(r.id()), List.of());
+            long invId = Long.parseLong(r.id());
+            List<ItemRow> lines = items.getOrDefault(invId, List.of());
+            Inv inv = invs.get(invId);
+            Map<Integer, VatReconciler.LineVat> vat = inv == null || inv.lines().isEmpty() ? null
+                    : VatReconciler.check(inv, VatReconciler.SRC_XML).bySeq();
             if (lines.isEmpty()) {
                 List<Object> row = new ArrayList<>(17);
                 row.add(++stt);
@@ -148,9 +178,19 @@ public final class InvoiceWorkbook {
             for (ItemRow it : lines) {
                 boolean discount = it.lineKind() != null && it.lineKind() == 3;
                 BigDecimal amount = signed(it.amount(), discount);
-                BigDecimal tax = it.taxAmount() != null ? signed(it.taxAmount(), discount) : lineTax(amount, it.vatRate());
-                BigDecimal total = it.totalAmount() != null ? signed(it.totalAmount(), discount)
-                        : amount == null ? null : amount.add(tax == null ? BigDecimal.ZERO : tax);
+                BigDecimal tax;
+                BigDecimal total;
+                if (vat != null) {
+                    // §3.14: reconciled tax for a percentage-rate line, 0 for any other line.
+                    VatReconciler.LineVat lv = vat.get(it.lineNo());
+                    tax = lv != null && lv.alloc() != null && VatReconciler.pct(lv.rate()).signum() > 0
+                            ? lv.alloc() : BigDecimal.ZERO;
+                    total = amount == null ? null : amount.add(tax);
+                } else {
+                    tax = it.taxAmount() != null ? signed(it.taxAmount(), discount) : lineTax(amount, it.vatRate());
+                    total = it.totalAmount() != null ? signed(it.totalAmount(), discount)
+                            : amount == null ? null : amount.add(tax == null ? BigDecimal.ZERO : tax);
+                }
                 List<Object> row = new ArrayList<>(17);
                 row.add(++stt);
                 row.addAll(head);
@@ -167,27 +207,32 @@ public final class InvoiceWorkbook {
                 row.add(blankToEmpty(r.currency()));
                 data.add(row);
             }
-            if (r.fee() != null && r.fee().signum() != 0) {
-                // Fees / charges are outside VAT (UI Spec v1.2 §3.14): own line, no rate, tax 0.
+            // Fees / charges are outside VAT (UI Spec v1.2 §3.14): one line per LPhi, no rate, tax 0.
+            List<Fee> fees = new ArrayList<>();
+            if (inv != null && inv.fees() != null) {
+                for (Fee f : inv.fees()) if (f.amount() != null && f.amount().signum() != 0) fees.add(f);
+            }
+            if (fees.isEmpty() && r.fee() != null && r.fee().signum() != 0) fees.add(new Fee(null, r.fee()));
+            for (Fee f : fees) {
                 List<Object> row = new ArrayList<>(18);
                 row.add(++stt);
                 row.addAll(head);
                 row.add(++lineNo);
-                row.add(FEE_LINE);
+                row.add(f.name() == null || f.name().isBlank() ? FEE_LINE : f.name().trim());
                 row.add("");
                 row.add(null);
                 row.add(null);
-                row.add(r.fee());
+                row.add(f.amount());
                 row.add("");
                 row.add(BigDecimal.ZERO);
-                row.add(r.fee());
+                row.add(f.amount());
                 row.add(blankToEmpty(r.lookupCode()));
                 row.add(blankToEmpty(r.currency()));
                 data.add(row);
             }
         }
         return new SheetData(sales ? "Chi tiết bán ra" : "Chi tiết mua vào", NOTE_DETAIL, header, data, DETAIL_WIDTHS,
-                Set.of(11, 12, 14, 15));
+                Set.of(12, 14, 15), Set.of(11));
     }
 
     /** {@code 10} / {@code 10%} / {@code 10.0} → {@code 10%}; {@code KCT}, {@code KKKNT}, {@code KHAC:x%} kept. */
@@ -283,7 +328,8 @@ public final class InvoiceWorkbook {
             }
             Row row = sheet.createRow(r++);
             for (int c = 0; c < values.size() && c < cols; c++) {
-                setCell(row.createCell(c), values.get(c), s.moneyCols().contains(c), st);
+                if (s.priceCols().contains(c)) setPrice(row.createCell(c), values.get(c), st);
+                else setCell(row.createCell(c), values.get(c), s.moneyCols().contains(c), st);
             }
         }
         sheet.setAutoFilter(new CellRangeAddress(1, Math.max(1, r - 1), 0, cols - 1));
@@ -306,12 +352,24 @@ public final class InvoiceWorkbook {
         }
     }
 
+    /** Đơn giá: up to 6 decimals ({@code #,##0.######}), {@code #,##0} when whole (no trailing dot). */
+    private static void setPrice(Cell cell, Object v, Styles st) {
+        if (!(v instanceof BigDecimal b)) {
+            setCell(cell, v, true, st);
+            return;
+        }
+        BigDecimal p = b.setScale(Math.min(Math.max(b.scale(), 0), 6), RoundingMode.HALF_UP);
+        cell.setCellValue(p.doubleValue());
+        cell.setCellStyle(p.stripTrailingZeros().scale() > 0 ? st.price : st.money);
+    }
+
     private static final class Styles {
         final CellStyle note;
         final CellStyle header;
         final CellStyle date;
         final CellStyle money;
         final CellStyle moneyDecimal;
+        final CellStyle price;
 
         Styles(Workbook wb) {
             Font bold = wb.createFont();
@@ -333,6 +391,8 @@ public final class InvoiceWorkbook {
             money.setDataFormat(wb.createDataFormat().getFormat("#,##0"));
             moneyDecimal = wb.createCellStyle();
             moneyDecimal.setDataFormat(wb.createDataFormat().getFormat("#,##0.00"));
+            price = wb.createCellStyle();
+            price.setDataFormat(wb.createDataFormat().getFormat("#,##0.######"));
         }
     }
 

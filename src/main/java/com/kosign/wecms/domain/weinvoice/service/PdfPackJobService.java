@@ -359,8 +359,12 @@ public class PdfPackJobService {
             entries.add(new Entry(r, new Outcome(k, i.reason, i.source), k == Kind.ORIGINAL ? original(r) : null, xml(r)));
         }
         Map<Long, List<ItemRow>> lines = new HashMap<>();
+        Map<Long, PackRepository.RenderExtra> extras = new HashMap<>();
         for (int i = 0; i < needLines.size(); i += 2_000) {
-            lines.putAll(details.itemsOf(needLines.subList(i, Math.min(needLines.size(), i + 2_000))));
+            List<Long> part = needLines.subList(i, Math.min(needLines.size(), i + 2_000));
+            lines.putAll(details.itemsOf(part));
+            Map<Long, PackRepository.RenderExtra> ex = pack.renderExtras(job.mst, part);
+            if (ex != null) extras.putAll(ex);
         }
         Path tmp = Files.createTempFile("weinvoice-pdf-", ".zip");
         AtomicInteger rendered = new AtomicInteger();
@@ -368,7 +372,7 @@ public class PdfPackJobService {
             PdfPackBuilder.writeZip(out, base, job.mode, entries, r -> {
                 if (rendered.incrementAndGet() % 50 == 0) checkCancel(job);
                 Path gdt = gdtPdf(r);
-                return gdt != null ? Files.readAllBytes(gdt) : RenderedInvoicePdf.render(r, lines.get(r.id()));
+                return gdt != null ? Files.readAllBytes(gdt) : RenderedInvoicePdf.render(r, lines.get(r.id()), extras.get(r.id()));
             }, PdfPackJobService::reasonText);
         } catch (IOException | RuntimeException e) {
             Files.deleteIfExists(tmp);

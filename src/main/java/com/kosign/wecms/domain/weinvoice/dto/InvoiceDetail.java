@@ -1,5 +1,7 @@
 package com.kosign.wecms.domain.weinvoice.dto;
 
+import com.kosign.wecms.domain.weinvoice.journal.VatReconciler;
+
 import java.math.BigDecimal;
 import java.util.List;
 
@@ -11,6 +13,10 @@ import java.util.List;
  * <p>UI Spec v1.2 (2026-11-27): {@code fee} (Σ fees, not taxed — pre-tax + tax + fee = total), {@code po_number},
  * {@code due_date} / {@code due_text}, {@code referenced_by} (every invoice replacing / adjusting this one, §3.15) and
  * {@code effective_total} = this total + Σ adjustment totals (only when adjustments exist).
+ *
+ * <p>{@code vat} (2026-12-02, UI Spec v1.2 §3.14 / B8): the VAT reconciliation of the auto-journal
+ * ({@link VatReconciler#check}, source XML) — the items popup shows its line tax and warns when it is abnormal or the
+ * total payment does not add up; null when the invoice has no XML lines.
  */
 public record InvoiceDetail(
         String id,
@@ -57,7 +63,8 @@ public record InvoiceDetail(
         String dueDate,
         String dueText,
         List<InvoiceRow.Ref> referencedBy,
-        BigDecimal effectiveTotal) {
+        BigDecimal effectiveTotal,
+        VatReconciler.Result vat) {
 
     public record Party(String taxId, String name, String address, String phone, String email,
                         String bankAccount, String bankName, String citizenId) {
@@ -67,10 +74,15 @@ public record InvoiceDetail(
      * @param vatRate      UI Spec number (0 / 5 / 8 / 10, -1 KCT, -2 KKKNT); {@code null} when unreadable
      * @param vatRateLabel rate as written in the XML
      * @param lineKind     1 goods / service, 2 promotion, 3 discount, 4 note, 5 special (QĐ 1233 {@code TChat})
+     * @param taxAmount    line VAT reconciled with the XML totals (§3.14, same value the auto-journal posts); 0 for a
+     *                     line without VAT (promotion, note, KCT / KKKNT); the XML's own {@code TThue} when the
+     *                     invoice could not be reconciled
+     * @param taxXml       line VAT as written in the XML ({@code HHDVu/TThue}), null when the XML has none
+     * @param discountRate discount percent ({@code TLCKhau}) — shown when the line has no discount amount
      */
     public record Item(int lineNo, Integer lineKind, String code, String name, String unit, BigDecimal qty,
                        BigDecimal price, BigDecimal discount, BigDecimal amount, BigDecimal vatRate,
-                       String vatRateLabel, BigDecimal taxAmount) {
+                       String vatRateLabel, BigDecimal taxAmount, BigDecimal taxXml, BigDecimal discountRate) {
     }
 
     public record TaxLine(String vatRateLabel, BigDecimal vatRate, BigDecimal preTax, BigDecimal tax) {

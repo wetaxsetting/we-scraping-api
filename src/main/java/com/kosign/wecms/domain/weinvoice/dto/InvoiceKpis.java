@@ -45,8 +45,13 @@ public record InvoiceKpis(
                 purchaseCount, salesTotal, purchaseTotal, missingXmlAll, periodSalesCount, periodPurchaseCount, fee, rows);
     }
 
-    /** One currency of the totals bar: amounts in that currency, {@code total_vnd} converted. */
+    /**
+     * One currency of the totals bar: amounts in that currency, {@code total_vnd} converted.
+     *
+     * @param missingRate invoices of this currency (cancelled / replaced left out) with no exchange rate — left out of
+     *                    {@code total_vnd} and of the VND KPIs; the bar shows "n thiếu tỷ giá" (UI Spec v1.2 B12)
+     */
     public record CurrencyTotal(String currency, long count, BigDecimal preTax, BigDecimal tax, BigDecimal fee,
-                                BigDecimal total, BigDecimal totalVnd) {
+                                BigDecimal total, BigDecimal totalVnd, long missingRate) {
     }
 }

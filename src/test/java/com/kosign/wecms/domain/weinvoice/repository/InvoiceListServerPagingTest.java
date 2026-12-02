@@ -117,7 +117,7 @@ class InvoiceListServerPagingTest {
         when(repo.periodCounts(eq("1201496252"), any(), any())).thenReturn(Map.of("ban", 246L, "mua", 846L));
         when(repo.list(any(), anyInt(), anyInt())).thenReturn(List.of());
         when(repo.incompletePeriods(anyString(), any(), any(), any())).thenReturn(List.of());
-        InvoiceQueryService service = new InvoiceQueryService(guard, repo, null, null, null, null);
+        InvoiceQueryService service = new InvoiceQueryService(guard, repo, null, null, null, null, null);
 
         InvoiceListResponse r = service.list(new InvoiceFilter("1201496252", "purchase", "2026-01-01", "2026-12-31",
                 null, "missing_all", "missing", null, null, null, "needs_code", null, null, null, null), 0, 20);

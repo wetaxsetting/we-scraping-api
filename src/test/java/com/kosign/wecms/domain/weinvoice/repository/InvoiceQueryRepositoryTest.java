@@ -67,6 +67,15 @@ class InvoiceQueryRepositoryTest {
         assertThat(InvoiceSortField.NUMBER.orderBy(false)).isEqualTo("c.khhdon ASC NULLS LAST, c.shdon ASC NULLS LAST, c.id ASC");
     }
 
+    /** UI Spec v1.2 B12 (2026-12-02): a foreign-currency invoice without a rate is never converted 1:1. */
+    @Test
+    void missingExchangeRateGivesNullVndRateNotOne() {
+        MapSqlParameterSource p = new MapSqlParameterSource();
+        String sql = InvoiceQueryRepository.cte(criteria(null, null, null), p);
+        assertThat(sql).contains("THEN 1 ELSE NULLIF(b.raw_rate, 0) END AS vnd_rate")
+                .doesNotContain("COALESCE(NULLIF(b.raw_rate, 0), 1)");
+    }
+
     @Test
     void schemaPlaceholdersResolveToConfiguredNames() {
         WeInvoiceDb db = new WeInvoiceDb(WeInvoiceTestProps.disabled());

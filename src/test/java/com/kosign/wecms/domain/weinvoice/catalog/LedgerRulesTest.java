@@ -90,6 +90,35 @@ class LedgerRulesTest {
         assertThat(LedgerRules.findUnit(units, "kgm").id()).isEqualTo("2");
     }
 
+    /** F5: the standard "Cái" carries the alias "Chiếc" next to the unit "Chiếc" — saving "Cái" must still work. */
+    @Test
+    void unchangedAliasIsNotRecheckedSoTheStandardCaiCanBeSaved() {
+        List<Unit> units = List.of(new Unit("1", "Cái", "", "Pcs; PC; EA; Chiếc", true, 0), new Unit("2", "Chiếc", "", "", true, 0));
+        assertThat(LedgerRules.validateUnit(units, new Unit("1", "Cái", "Mô tả mới", "Pcs; PC; EA; Chiếc", true, 0))).isNull();
+        assertThat(LedgerRules.validateUnit(units, new Unit("2", "Chiếc", "", "", true, 0))).isNull();
+        // a NEW alias that clashes is still refused
+        assertThat(LedgerRules.validateUnit(units, new Unit("2", "Chiếc", "", "pcs", true, 0)))
+                .containsExactly("cat.err.alias_dup", "pcs", "Cái");
+    }
+
+    /** F5 reverse direction: a new / renamed unit must not be named like another unit's alias. */
+    @Test
+    void newOrRenamedUnitNameMustNotEqualAnotherUnitsAlias() {
+        List<Unit> units = List.of(new Unit("1", "Cái", "", "Pcs; EA", true, 0), new Unit("2", "Hộp", "", "", true, 0));
+        assertThat(LedgerRules.validateUnit(units, new Unit(null, "ea", "", "", true, 0)))
+                .containsExactly("cat.err.alias_dup", "ea", "Cái");
+        assertThat(LedgerRules.validateUnit(units, new Unit("2", "PCS", "", "", true, 0)))
+                .containsExactly("cat.err.alias_dup", "PCS", "Cái");
+    }
+
+    @Test
+    void natureCodeRecognisesOnlyTheFourCodes() {
+        assertThat(LedgerRules.natureCode(" c ")).isEqualTo("C");
+        assertThat(LedgerRules.natureCode(null)).isNull();
+        assertThat(LedgerRules.natureCode("")).isNull();
+        assertThat(LedgerRules.natureCode("Dư Nợ")).isNull();
+    }
+
     @Test
     void nextCodeTakesTheLargestNumberOfThePrefix() {
         assertThat(LedgerRules.nextCode("HH", List.of())).isEqualTo("HH00001");

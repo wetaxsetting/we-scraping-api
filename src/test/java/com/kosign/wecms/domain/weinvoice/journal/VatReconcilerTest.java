@@ -97,4 +97,32 @@ class VatReconcilerTest {
         Inv i = inv("purchase", List.of(l), "310", "31", null, null, "VND", null, null);
         assertThat(VatReconciler.check(i, "xml").lines().get(0).qtyWarn()).isTrue();
     }
+
+    @Test
+    void taxPctIsXmlBaseTimesRateAndFlagsSelfInconsistentXml() {
+        // J5: LTSuat 10% base 1000, tax 120 -> base x rate = 100 (screen shows the warning), KCT has no taxPct
+        Inv i = inv("purchase", List.of(line(1, 1, "A", "1000", "10%", "120"), line(2, 1, "B", "50", "KCT", null)),
+                "1050", "120", List.of(new RateSum("10%", bd("1000"), bd("120")), new RateSum("KCT", bd("50"), null)),
+                null, "VND", null, null);
+        var r = VatReconciler.check(i, "xml");
+        var ten = r.rates().stream().filter(x -> "10%".equals(x.rate())).findFirst().orElseThrow();
+        assertThat(ten.taxPct()).isEqualByComparingTo("100");
+        assertThat(ten.taxXml()).isEqualByComparingTo("120");
+        var kct = r.rates().stream().filter(x -> "KCT".equals(x.rate())).findFirst().orElseThrow();
+        assertThat(kct.taxPct()).isNull();
+    }
+
+    @Test
+    void okSumComparesPerRateTotalsWithInvoiceTotals() {
+        List<RateSum> sums = List.of(new RateSum("10%", bd("1000"), bd("100")), new RateSum("8%", bd("1000"), bd("80")));
+        List<JournalModel.Line> lines = List.of(line(1, 1, "A", "1000", "10%", "100"), line(2, 1, "B", "1000", "8%", "80"));
+        assertThat(VatReconciler.check(inv("purchase", lines, "2000", "180", sums, null, "VND", null, null), "xml")
+                .totals().okSum()).isTrue();
+        // J4: sum of LTSuat tax 180 != TgTThue 190 -> false
+        assertThat(VatReconciler.check(inv("purchase", lines, "2000", "190", sums, null, "VND", null, null), "xml")
+                .totals().okSum()).isFalse();
+        // no LTSuat -> null (screen shows a dash)
+        assertThat(VatReconciler.check(inv("purchase", lines, "2000", "180", null, null, "VND", null, null), "xml")
+                .totals().okSum()).isNull();
+    }
 }

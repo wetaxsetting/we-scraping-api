@@ -41,12 +41,22 @@ public final class VatReconciler {
                           BigDecimal xml, boolean qtyWarn) {
     }
 
+    /**
+     * @param taxPct XML base of the rate ({@code LTSuat/ThTien}) × the rate, rounded to the unit — the tax the XML base
+     *               implies; null when the XML has no per-rate base or the rate is not a percentage (KCT / KKKNT). The
+     *               screen flags {@code taxXml} ≠ {@code taxPct} beyond one unit ("Thuế XML ≠ Tiền hàng XML × thuế suất").
+     */
     public record RateCheck(String rate, int lines, BigDecimal baseLines, BigDecimal baseXml, BigDecimal taxCalc,
-                            BigDecimal taxXml, String status, BigDecimal used, boolean fromLines) {
+                            BigDecimal taxXml, String status, BigDecimal used, boolean fromLines, BigDecimal taxPct) {
     }
 
+    /**
+     * @param okSum the per-rate XML totals ({@code THTTLTSuat/LTSuat}) add up to the invoice totals (Σ ThTien =
+     *              TgTCThue and Σ TThue = TgTThue, within one unit); null when the XML has no per-rate totals.
+     */
     public record Totals(BigDecimal baseXml, BigDecimal taxXml, BigDecimal totalXml, BigDecimal baseLines,
-                         BigDecimal taxUsed, BigDecimal fees, boolean okBase, boolean okTax, boolean okTotal) {
+                         BigDecimal taxUsed, BigDecimal fees, boolean okBase, boolean okTax, boolean okTotal,
+                         Boolean okSum) {
     }
 
     /** {@code basis}: ltsuat (per-rate XML totals) · total (invoice tax only) · none (no taxed line). */
@@ -163,7 +173,7 @@ public final class VatReconciler {
                 rates.add(new RateCheck(e.getKey(), e.getValue().size(), baseOf(lines, e.getValue()),
                         s == null ? null : s.base(), sumOf(lines, e.getValue(), false),
                         target(e.getKey(), sums, ltsuat, taxedRates, inv.tax()), MATCH,
-                        allocOf(lines, e.getValue()), true));
+                        allocOf(lines, e.getValue()), true, taxPct(e.getKey(), s, scale)));
             }
         } else {
             for (var e : groups.entrySet()) {
@@ -191,7 +201,7 @@ public final class VatReconciler {
                 worst = worse(worst, st);
                 RateSum s = sums.get(key);
                 rates.add(new RateCheck(key, idx.size(), baseOf(lines, idx), s == null ? null : s.base(), calcSum,
-                        target, st, allocOf(lines, idx), false));
+                        target, st, allocOf(lines, idx), false, taxPct(key, s, scale)));
             }
             // several taxed rates without LTSuat → compare at total level
             if (!ltsuat && taxedRates > 1 && inv.tax() != null) {
@@ -225,7 +235,28 @@ public final class VatReconciler {
         boolean okTotal = totalXml == null || preTax == null || tax == null
                 || totalXml.subtract(preTax.add(tax).add(fees)).abs().compareTo(unit) <= 0;
         return new Result(worst, src, unit, lines, rates,
-                new Totals(preTax, tax, totalXml, baseLines, taxUsed, fees, okBase, okTax, okTotal), basis);
+                new Totals(preTax, tax, totalXml, baseLines, taxUsed, fees, okBase, okTax, okTotal,
+                        okSum(inv.rateSums(), preTax, tax, unit)), basis);
+    }
+
+    /** XML base of the rate × the rate, rounded; null without a per-rate base or for KCT / KKKNT. */
+    static BigDecimal taxPct(String key, RateSum s, int scale) {
+        if (s == null || s.base() == null || key == null || !key.endsWith("%")) return null;
+        return s.base().multiply(pct(key)).divide(BigDecimal.valueOf(100), scale, RoundingMode.HALF_UP);
+    }
+
+    /** Σ per-rate XML base / tax = invoice pre-tax / tax (within one unit); null when the XML has no per-rate totals. */
+    static Boolean okSum(List<RateSum> sums, BigDecimal preTax, BigDecimal tax, BigDecimal unit) {
+        if (sums == null || sums.isEmpty()) return null;
+        BigDecimal base = BigDecimal.ZERO;
+        BigDecimal t = BigDecimal.ZERO;
+        for (RateSum s : sums) {
+            if (s.base() != null) base = base.add(s.base());
+            if (s.tax() != null) t = t.add(s.tax());
+        }
+        boolean okBase = preTax == null || base.subtract(preTax).abs().compareTo(unit) <= 0;
+        boolean okTax = tax == null || t.subtract(tax).abs().compareTo(unit) <= 0;
+        return okBase && okTax;
     }
 
     /** XML tax a rate must add up to: LTSuat of that rate, or the invoice tax when only one rate carries tax. */

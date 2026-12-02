@@ -14,6 +14,7 @@ import com.kosign.wecms.domain.weinvoice.catalog.LedgerModel.PostingDefaults;
 import com.kosign.wecms.domain.weinvoice.catalog.LedgerModel.Result;
 import com.kosign.wecms.domain.weinvoice.catalog.LedgerModel.Unit;
 import com.kosign.wecms.domain.weinvoice.catalog.LedgerModel.UnitSuggestion;
+import com.kosign.wecms.domain.weinvoice.catalog.LedgerRules;
 import com.kosign.wecms.domain.weinvoice.catalog.LedgerStandard;
 import com.kosign.wecms.domain.weinvoice.common.CompanyAccessGuard;
 import com.kosign.wecms.domain.weinvoice.repository.CompanyConnectionRepository.CompanyRow;
@@ -137,6 +138,59 @@ class LedgerCatalogServiceTest {
         assertThat(s.errors()).singleElement().satisfies(e -> assertThat(e.err()).isEqualTo("no_format"));
         verify(ledgerRepo).upsertAccounts(eq(OWNER), eq(MST),
                 eq(List.of(new Account("13111", "KH A", "1311", "D", "", false, "", false, "", "", true, false))), eq(OWNER));
+    }
+
+    /** F1: "update" without a (valid) Tính chất keeps the stored nature; a new account takes its parent's. */
+    @SuppressWarnings("unchecked")
+    @Test
+    void importUpdateWithoutNatureKeepsStoredNatureAndNewAccountTakesParents() {
+        // 3341 (salaries payable) is "C" in the standard chart; 1121 is "D"
+        assertThat(LedgerRules.find(LedgerStandard.chart(), "3341").nature()).isEqualTo("C");
+        assertThat(LedgerRules.find(LedgerStandard.chart(), "1121").nature()).isEqualTo("D");
+        ImportSummary s = ledger.importAccounts(MST, new AccountImportRequest(List.of(
+                new ImportRow("3341", "Phải trả CNV", null, null, null, null, null, null),
+                new ImportRow("1121", "Tiền VND", "Dư Có", null, null, null, null, null),
+                new ImportRow("33411", "Lương", null, null, null, null, null, null),
+                new ImportRow("33412", "Thưởng", "b", null, null, null, null, null)), "update"));
+        assertThat(s.updated()).isEqualTo(2);
+        assertThat(s.added()).isEqualTo(2);
+        ArgumentCaptor<List<Account>> written = ArgumentCaptor.forClass(List.class);
+        verify(ledgerRepo).upsertAccounts(eq(OWNER), eq(MST), written.capture(), eq(OWNER));
+        Map<String, String> nature = new java.util.HashMap<>();
+        written.getValue().forEach(a -> nature.put(a.no(), a.nature()));
+        assertThat(nature).containsEntry("3341", "C").containsEntry("1121", "D")
+                .containsEntry("33411", "C").containsEntry("33412", "B");
+        Account a3341 = written.getValue().stream().filter(a -> a.no().equals("3341")).findFirst().orElseThrow();
+        assertThat(a3341.parent()).isEqualTo("334");
+    }
+
+    @Test
+    void importUpdateWithoutNameKeepsStoredName() {
+        ledger.importAccounts(MST, new AccountImportRequest(List.of(new ImportRow("1311", " ", null, null, null, null, null, null)), "update"));
+        verify(ledgerRepo).upsertAccounts(eq(OWNER), eq(MST),
+                org.mockito.ArgumentMatchers.argThat(l -> l.size() == 1
+                        && l.get(0).name().equals(LedgerRules.find(LedgerStandard.chart(), "1311").name())), eq(OWNER));
+    }
+
+    /** F6: restoring the standard chart is refused while items / rules / vouchers use an account it would delete. */
+    @Test
+    void resetIsRefusedWhileRemovedAccountsAreStillReferenced() {
+        List<Account> changed = new ArrayList<>(LedgerStandard.chart());
+        changed.add(new Account("64271", "Phí ngân hàng", "6427", "D", "", false, "", false, "", "", true, false));
+        when(ledgerRepo.accounts(OWNER, MST)).thenReturn(changed);
+        when(ledgerRepo.referencesOutsideDefaults(OWNER, MST)).thenReturn(Map.of("64271", 3, "6427", 5, "99999", 1));
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> ledger.reset(MST))
+                .isInstanceOf(com.kosign.wecms.common.exception.BusinessException.class)
+                .satisfies(e -> {
+                    var be = (com.kosign.wecms.common.exception.BusinessException) e;
+                    assertThat(be.getCode()).isEqualTo("WBE3048");
+                    assertThat(be.getArgs()).containsExactly("64271 (3)");
+                });
+        verify(ledgerRepo, never()).seedChart(anyString(), anyString(), anyList(), anyMap(), anyString(), eq(false));
+
+        when(ledgerRepo.referencesOutsideDefaults(OWNER, MST)).thenReturn(Map.of("6427", 5));
+        ledger.reset(MST);
+        verify(ledgerRepo).seedChart(eq(OWNER), eq(MST), eq(LedgerStandard.chart()), eq(LedgerStandard.DEFAULTS.toMap()), eq(OWNER), eq(false));
     }
 
     @Test

@@ -89,6 +89,13 @@ public final class LedgerRules {
         return null;
     }
 
+    /** The nature code {@code D | C | B | N} (case-insensitive), or {@code null} when blank / not recognised. */
+    public static String natureCode(String nature) {
+        if (nature == null || nature.isBlank()) return null;
+        String n = nature.trim().toUpperCase(Locale.ROOT);
+        return Set.of("D", "C", "B", "N").contains(n) ? n : null;
+    }
+
     /** Fills defaults (nature D, track "") and trims; keeps {@code std} of the stored row. */
     public static Account normalize(Account a, boolean std) {
         String nature = a.nature() == null || a.nature().isBlank() ? "D" : a.nature().trim().toUpperCase(Locale.ROOT);
@@ -130,19 +137,39 @@ public final class LedgerRules {
         return out;
     }
 
-    /** {@code null} = valid; otherwise {key, a, u} (params may be null). */
+    /**
+     * {@code null} = valid; otherwise {key, a, u} (params may be null). Names are unique among names; a name or an
+     * alias that is NEW or CHANGED compared with the stored unit ({@code u.id()} in {@code units}) must not equal
+     * another unit's name or alias. Unchanged values are not re-checked: the standard list itself has "Cái" with
+     * the alias "Chiếc" next to the unit "Chiếc" (as the prototype seed), and saving "Cái" must keep working.
+     */
     public static String[] validateUnit(List<Unit> units, Unit u) {
         String name = trim(u.name());
         if (name.isEmpty()) return new String[]{"cat.err.unit_required", null, null};
         if (name.length() > 50) return new String[]{"cat.err.too_long", null, null};
         String key = lowerKey(name);
+        Unit stored = null;
+        for (Unit o : units) {
+            if (u.id() != null && Objects.equals(o.id(), u.id())) stored = o;
+        }
         for (Unit o : units) {
             if (Objects.equals(o.id(), u.id())) continue;
             if (lowerKey(o.name()).equals(key)) return new String[]{"cat.err.unit_dup", null, null};
         }
+        if (stored == null || !lowerKey(stored.name()).equals(key)) {
+            for (Unit o : units) {
+                if (Objects.equals(o.id(), u.id())) continue;
+                for (String oa : aliasList(o.aliases())) {
+                    if (lowerKey(oa).equals(key)) return new String[]{"cat.err.alias_dup", name, o.name()};
+                }
+            }
+        }
+        Set<String> storedAliases = new HashSet<>();
+        if (stored != null) aliasList(stored.aliases()).forEach(a -> storedAliases.add(lowerKey(a)));
         for (String a : aliasList(u.aliases())) {
             String ak = lowerKey(a);
             if (ak.equals(key)) return new String[]{"cat.err.alias_self", a, null};
+            if (storedAliases.contains(ak)) continue;
             for (Unit o : units) {
                 if (Objects.equals(o.id(), u.id())) continue;
                 if (lowerKey(o.name()).equals(ak)) return new String[]{"cat.err.alias_dup", a, o.name()};

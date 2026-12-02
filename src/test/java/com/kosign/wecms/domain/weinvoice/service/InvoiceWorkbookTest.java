@@ -1,6 +1,7 @@
 package com.kosign.wecms.domain.weinvoice.service;
 
 import com.kosign.wecms.domain.weinvoice.dto.InvoiceRow;
+import com.kosign.wecms.domain.weinvoice.journal.JournalModel;
 import com.kosign.wecms.domain.weinvoice.repository.InvoiceDetailRepository.ItemRow;
 import com.kosign.wecms.domain.weinvoice.repository.PackRepository.CqtRow;
 import org.apache.poi.ss.usermodel.Cell;
@@ -135,6 +136,44 @@ class InvoiceWorkbookTest {
             assertThat(purchase.getRow(3).getCell(8).getStringCellValue()).isEqualTo(InvoiceWorkbook.FEE_LINE);
             assertThat(purchase.getRow(3).getCell(14).getNumericCellValue()).isZero();
             assertThat(purchase.getRow(3).getCell(15).getNumericCellValue()).isEqualTo(5d);
+        }
+    }
+
+    /** 2026-12-02 (UI Spec v1.2 B12): reconciled line tax, one row per LPhi, Đơn giá with up to 6 decimals. */
+    @Test
+    void excel_v12_reconciledTaxFeePerLphiAndPriceDecimals() throws Exception {
+        InvoiceRow r = invoice("1", "purchase", "C26TAA");
+        // three lines 333 / 333 / 334 at 10%, no line tax in XML; XML total tax 100 -> calc 33+33+33, +1 to line 3
+        List<ItemRow> lines = List.of(
+                new ItemRow(1, 1, null, "A", "kg", new BigDecimal("2.5"), new BigDecimal("133.200001"), null, null,
+                        new BigDecimal("333"), "10%", null, null),
+                new ItemRow(2, 1, null, "B", "kg", BigDecimal.ONE, new BigDecimal("333"), null, null,
+                        new BigDecimal("333"), "10%", null, null),
+                new ItemRow(3, 1, null, "C", "kg", BigDecimal.ONE, new BigDecimal("334"), null, null,
+                        new BigDecimal("334"), "10%", null, null));
+        List<JournalModel.Line> jl = List.of(
+                new JournalModel.Line(1, 1, null, "A", "kg", null, null, new BigDecimal("333"), "10%", null),
+                new JournalModel.Line(2, 1, null, "B", "kg", null, null, new BigDecimal("333"), "10%", null),
+                new JournalModel.Line(3, 1, null, "C", "kg", null, null, new BigDecimal("334"), "10%", null));
+        JournalModel.Inv inv = new JournalModel.Inv(1, "purchase", "2026-10-05", "1", "C26TAA", "123", "0300000001",
+                "Người bán", 1, false, "VND", null, new BigDecimal("1000"), new BigDecimal("100"), new BigDecimal("1130"),
+                new BigDecimal("1130"), true, jl, List.of(),
+                List.of(new JournalModel.Fee("Phí dịch vụ", new BigDecimal("20")), new JournalModel.Fee(null, new BigDecimal("10"))),
+                null, null, null, null);
+        try (XSSFWorkbook wb = read(InvoiceWorkbook.invoiceSheets(List.of(r), Map.of(1L, lines), Map.of(1L, inv)))) {
+            Sheet d = wb.getSheetAt(1);
+            assertThat(d.getRow(2).getCell(14).getNumericCellValue()).isEqualTo(33d);
+            assertThat(d.getRow(4).getCell(14).getNumericCellValue()).isEqualTo(34d);
+            assertThat(d.getRow(4).getCell(15).getNumericCellValue()).isEqualTo(368d);
+            assertThat(d.getRow(2).getCell(11).getNumericCellValue()).isEqualTo(133.200001d);
+            assertThat(d.getRow(2).getCell(11).getCellStyle().getDataFormatString()).isEqualTo("#,##0.######");
+            assertThat(d.getRow(3).getCell(11).getCellStyle().getDataFormatString()).isEqualTo("#,##0");
+            assertThat(d.getRow(5).getCell(8).getStringCellValue()).isEqualTo("Phí dịch vụ");
+            assertThat(d.getRow(5).getCell(12).getNumericCellValue()).isEqualTo(20d);
+            assertThat(d.getRow(5).getCell(14).getNumericCellValue()).isZero();
+            assertThat(d.getRow(6).getCell(8).getStringCellValue()).isEqualTo(InvoiceWorkbook.FEE_LINE);
+            assertThat(d.getRow(6).getCell(15).getNumericCellValue()).isEqualTo(10d);
+            assertThat(d.getLastRowNum()).isEqualTo(6);
         }
     }
 

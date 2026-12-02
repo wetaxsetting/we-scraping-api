@@ -89,7 +89,9 @@ invoice's own link only (no provider fallback).
 `no_code_missing_xml`, `missing_xml_all` (both — the list card), `missing_pdf`, `sales_count, purchase_count, sales_total,
 purchase_total`, `period_sales_count, period_purchase_count` (MST + period, both directions, whatever the other filters).
 The missing counts leave cancelled and replaced invoices out. v1.2: `fee` (VND), `by_currency[{currency, count, pre_tax,
-tax, fee, total, total_vnd}]` — the totals bar, one row per invoice currency, VND first.
+tax, fee, total, total_vnd, missing_rate}]` — the totals bar, one row per invoice currency, VND first.
+`missing_rate` (2026-12-02): invoices of that currency without an exchange rate; they are left out of every VND
+total (`vnd_rate` / `total_vnd` = null on the row and the detail — never converted 1:1).
 
 **Filter rules (2026-11-18, server-paged list — `docs/issues/weinvoice-invoice-list-server-paging-2026-11-18.md`):**
 `xml=missing_all` = no XML, not replaced / cancelled (list card, "HĐ thiếu XML"); `xml=missing_coded` = the same and symbol not
@@ -109,10 +111,15 @@ written on the invoice.
 phone, email, bank_account, bank_name, citizen_id}, buyer{…}, discount, total_in_words,
 payment_method, related_id, related{relation, id, template_no, symbol, number, issue_date, reason},
 lookup{code, company_code, url, direct, manual, needs_code}, items[{line_no, line_kind, code, name,
-unit, qty, price, discount, amount, vat_rate, vat_rate_label, tax_amount}], taxes[{vat_rate_label,
+unit, qty, price, discount, discount_rate, amount, vat_rate, vat_rate_label, tax_amount, tax_xml}], vat, taxes[{vat_rate_label,
 vat_rate, pre_tax, tax}], fees[{name, amount}], signatures{seller, buyer, cqt}, files[], tag_ids[],
 xml_task, pdf_task {status, attempts, error_kind, error, next_run_at, updated_at}, warnings[]`.
 `vat_rate`: 0 / 5 / 8 / 10, −1 = KCT, −2 = KKKNT, other percentages as their number.
+`tax_amount` (2026-12-02): the line tax reconciled per tax rate (UI Spec §3.14, same `VatReconciler` as the
+auto-journal; 0 for untaxed lines); `tax_xml`: the line's own XML `TThue`; `discount_rate`: `TLCKhau` %; `vat`: the
+reconcile result `{status, src, unit, lines, rates[{…, tax_pct}], totals{…, ok_sum}, basis}` — `status` `abnormal` or
+`totals.ok_total = false` drives the items-popup warning. Journal `vat` carries the same `rates[].tax_pct` (XML base ×
+rate) and `totals.ok_sum` (Σ per-rate XML totals = invoice totals; null without LTSuat).
 `related.relation`: `replaces` · `adjusts` (this invoice names the other) · `replaced_by` ·
 `adjusted_by` (the other names this one).
 v1.2: `fee`, `po_number`, `due_date`, `due_text`, `referenced_by[Ref]` (every invoice replacing / adjusting this one) and
@@ -304,7 +311,7 @@ posting defaults, item groups, units and items per (signed-in user, MST). `{mst}
 | DELETE | `/companies/{mst}/ledger/accounts/{no}` | — (unused, no children) | `Result` |
 | PUT | `/companies/{mst}/ledger/accounts/{no}/active` | `{ active }` | `Result` |
 | POST | `/companies/{mst}/ledger/accounts/import` | `{ rows[] }` (parsed by the screen) | `{ added, updated, skipped, errors[] }` |
-| POST | `/companies/{mst}/ledger/accounts/reset` | — | chart (back to the standard) |
+| POST | `/companies/{mst}/ledger/accounts/reset` | — | chart (back to the standard); `WBE3048` while accounts outside the standard are used by items, journal rules or unexported vouchers |
 | PUT · POST | `/companies/{mst}/ledger/posting-defaults` · `/reset` | `PostingDefaults` (10 keys) · — | `Result` |
 | GET | `/companies/{mst}/ledger/accounts/export?template=` | — | XLSX |
 | GET | `/companies/{mst}/catalog` | — | `{ groups[], units[], items[] }` |
@@ -412,6 +419,7 @@ key → HTTP 401, `WBE3019`.
 | WBE3045 | Catalogue entry not found / request incomplete |
 | WBE3046 | Journal voucher not found / invalid period |
 | WBE3047 | Journal voucher already exported — unlock first |
+| WBE3048 | Restore standard chart refused: accounts outside it are still used (`{0}` = account (count), …) |
 
 House codes still apply: `WBE_VALIDATION` (bad / missing parameter), `WBE_DB` (database fault),
 `WBE1003` (access denied — e.g. a non-admin changing connections), `WBE1401` (session expired).

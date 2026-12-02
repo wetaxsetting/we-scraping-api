@@ -2,6 +2,7 @@ package com.kosign.wecms.domain.weinvoice.service;
 
 import com.kosign.wecms.domain.weinvoice.repository.InvoiceDetailRepository.ItemRow;
 import com.kosign.wecms.domain.weinvoice.repository.PackRepository.PackRow;
+import com.kosign.wecms.domain.weinvoice.repository.PackRepository.RenderExtra;
 import com.lowagie.text.Chunk;
 import com.lowagie.text.Document;
 import com.lowagie.text.DocumentException;
@@ -24,6 +25,7 @@ import java.io.File;
 import java.math.BigDecimal;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -41,12 +43,26 @@ public final class RenderedInvoicePdf {
             "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf",
             "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf");
     private static final Color BRONZE = new Color(0xA0, 0x7A, 0x3F);
+    private static final Color HEAD_BG = new Color(0xF4, 0xEC, 0xDD);
+    /** Web copy: {@code border-yellow-400 bg-yellow-100}. */
+    private static final Color YELLOW_BG = new Color(0xFE, 0xF9, 0xC3);
+    private static final Color YELLOW_BORDER = new Color(0xFA, 0xCC, 0x15);
     private static volatile BaseFont cachedFont;
 
     private RenderedInvoicePdf() {
     }
 
     public static byte[] render(PackRow r, List<ItemRow> items) {
+        return render(r, items, RenderExtra.NONE);
+    }
+
+    /**
+     * {@code extra} (UI Spec v1.2 C3, same as the web copy {@code InvoiceSheet}): the yellow "Thay thế / Điều chỉnh cho
+     * hoá đơn …" line, the fee table ({@code DSLPhi}), "Tổng tiền phí" and "Tổng tiền chiết khấu thương mại" totals.
+     * {@code null} = none.
+     */
+    public static byte[] render(PackRow r, List<ItemRow> items, RenderExtra extra) {
+        RenderExtra x = extra == null ? RenderExtra.NONE : extra;
         BaseFont base = font();
         Font title = new Font(base, 15, Font.BOLD, BRONZE);
         Font h = new Font(base, 9.5f, Font.BOLD);
@@ -86,6 +102,19 @@ public final class RenderedInvoicePdf {
                 cqt.add(new Chunk(r.cqtCode(), n));
                 doc.add(cqt);
             }
+            String rel = relatedLine(x.related());
+            if (rel != null) {
+                PdfPTable box = new PdfPTable(1);
+                box.setWidthPercentage(100);
+                box.setSpacingBefore(6);
+                PdfPCell c = new PdfPCell(new Phrase(rel, n));
+                c.setHorizontalAlignment(Element.ALIGN_CENTER);
+                c.setBackgroundColor(YELLOW_BG);
+                c.setBorderColor(YELLOW_BORDER);
+                c.setPadding(4);
+                box.addCell(c);
+                doc.add(box);
+            }
 
             PdfPTable parties = new PdfPTable(1);
             parties.setWidthPercentage(100);
@@ -101,7 +130,7 @@ public final class RenderedInvoicePdf {
             for (String head : List.of("STT", "Tên hàng hoá, dịch vụ", "ĐVT", "Số lượng", "Đơn giá", "Thành tiền", "Thuế suất")) {
                 PdfPCell c = new PdfPCell(new Phrase(head, h));
                 c.setHorizontalAlignment(Element.ALIGN_CENTER);
-                c.setBackgroundColor(new Color(0xF4, 0xEC, 0xDD));
+                c.setBackgroundColor(HEAD_BG);
                 c.setPadding(4);
                 table.addCell(c);
             }
@@ -118,8 +147,8 @@ public final class RenderedInvoicePdf {
                     table.addCell(cell(String.valueOf(++i), n, Element.ALIGN_CENTER));
                     table.addCell(cell(nz(it.name()) + (discount ? " (chiết khấu)" : ""), n, Element.ALIGN_LEFT));
                     table.addCell(cell(nz(it.unit()), n, Element.ALIGN_CENTER));
-                    table.addCell(cell(money(it.qty()), n, Element.ALIGN_RIGHT));
-                    table.addCell(cell(money(it.price()), n, Element.ALIGN_RIGHT));
+                    table.addCell(cell(decimal6(it.qty()), n, Element.ALIGN_RIGHT));
+                    table.addCell(cell(decimal6(it.price()), n, Element.ALIGN_RIGHT));
                     BigDecimal amount = it.amount() == null ? null : discount ? it.amount().abs().negate() : it.amount();
                     table.addCell(cell(money(amount), n, Element.ALIGN_RIGHT));
                     table.addCell(cell(InvoiceWorkbook.rateLabel(it.vatRate()), n, Element.ALIGN_CENTER));
@@ -127,11 +156,35 @@ public final class RenderedInvoicePdf {
             }
             doc.add(table);
 
+            if (!x.fees().isEmpty()) {
+                PdfPTable fees = new PdfPTable(new float[]{10, 60, 30});
+                fees.setWidthPercentage(62);
+                fees.setHorizontalAlignment(Element.ALIGN_RIGHT);
+                fees.setSpacingBefore(6);
+                for (String head : List.of("STT", "Tên loại phí", "Tiền phí")) {
+                    PdfPCell c = new PdfPCell(new Phrase(head, h));
+                    c.setHorizontalAlignment(Element.ALIGN_CENTER);
+                    c.setBackgroundColor(HEAD_BG);
+                    c.setPadding(4);
+                    fees.addCell(c);
+                }
+                int i = 0;
+                for (RenderExtra.Fee f : x.fees()) {
+                    fees.addCell(cell(String.valueOf(++i), n, Element.ALIGN_CENTER));
+                    fees.addCell(cell(nz(f.name()), n, Element.ALIGN_LEFT));
+                    fees.addCell(cell(money(f.amount()), n, Element.ALIGN_RIGHT));
+                }
+                doc.add(fees);
+            }
+
             PdfPTable totals = new PdfPTable(new float[]{70, 30});
             totals.setWidthPercentage(100);
             totals.setSpacingBefore(6);
             totalRow(totals, "Cộng tiền hàng (" + r.currency() + "):", r.preTax(), h, n);
             totalRow(totals, "Tiền thuế GTGT:", r.tax(), h, n);
+            BigDecimal fee = feeOf(x);
+            if (nonZero(fee)) totalRow(totals, "Tổng tiền phí:", fee, h, n);
+            if (nonZero(x.tradeDiscount())) totalRow(totals, "Tổng tiền chiết khấu thương mại:", x.tradeDiscount(), h, n);
             totalRow(totals, "Tổng tiền thanh toán:", r.total(), h, h);
             doc.add(totals);
 
@@ -194,11 +247,59 @@ public final class RenderedInvoicePdf {
     }
 
     static String money(BigDecimal v) {
+        return format(v, "#,##0.##");
+    }
+
+    /** Quantity / unit price as on the XML: up to 6 decimals (UI Spec v1.2 §3.14, web {@code fmtQty / fmtPrice}). */
+    static String decimal6(BigDecimal v) {
+        return format(v, "#,##0.######");
+    }
+
+    private static String format(BigDecimal v, String pattern) {
         if (v == null) return "";
         DecimalFormatSymbols sy = new DecimalFormatSymbols();
         sy.setGroupingSeparator('.');
         sy.setDecimalSeparator(',');
-        return new DecimalFormat("#,##0.##", sy).format(v);
+        return new DecimalFormat(pattern, sy).format(v);
+    }
+
+    /** Fee total: the loaded total (XML Σ DSLPhi, else GDT {@code tgtphi}), else Σ fee lines (web {@code feeOf}). */
+    private static BigDecimal feeOf(RenderExtra x) {
+        if (x.fee() != null) return x.fee();
+        BigDecimal sum = null;
+        for (RenderExtra.Fee f : x.fees()) {
+            if (f.amount() != null) sum = sum == null ? f.amount() : sum.add(f.amount());
+        }
+        return sum;
+    }
+
+    private static boolean nonZero(BigDecimal v) {
+        return v != null && v.signum() != 0;
+    }
+
+    /**
+     * Yellow line of the copy (web {@code relatedLineText}): "Thay thế cho / Điều chỉnh cho hoá đơn Mẫu số … Ký hiệu …
+     * Số … ngày dd/mm/yyyy" (+ " — note"). Kept in Vietnamese — it reproduces the legal document. Null when the invoice
+     * names no original.
+     */
+    static String relatedLine(RenderExtra.Related rel) {
+        if (rel == null || rel.relation() == null) return null;
+        List<String> parts = new ArrayList<>();
+        parts.add(("adjusts".equals(rel.relation()) ? "Điều chỉnh cho" : "Thay thế cho") + " hoá đơn");
+        if (!blank(rel.templateNo())) parts.add("Mẫu số " + rel.templateNo().trim());
+        if (!blank(rel.symbol())) parts.add("Ký hiệu " + rel.symbol().trim());
+        if (!blank(rel.number())) parts.add("Số " + rel.number().trim());
+        if (!blank(rel.issueDate())) parts.add("ngày " + dateVi(rel.issueDate().trim()));
+        return String.join(" ", parts) + (blank(rel.note()) ? "" : " — " + rel.note().trim());
+    }
+
+    /** ISO date (or date-time) → dd/mm/yyyy; anything else as written. */
+    private static String dateVi(String s) {
+        return s.matches("\\d{4}-\\d{2}-\\d{2}.*") ? PdfPackNames.dmy(s).replace('-', '/') : s;
+    }
+
+    private static boolean blank(String s) {
+        return s == null || s.isBlank();
     }
 
     private static String nz(String s) {

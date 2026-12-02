@@ -16,6 +16,8 @@ import com.kosign.wecms.domain.weinvoice.dto.InvoiceFilter;
 import com.kosign.wecms.domain.weinvoice.dto.InvoiceKpis;
 import com.kosign.wecms.domain.weinvoice.dto.InvoiceListResponse;
 import com.kosign.wecms.domain.weinvoice.dto.InvoiceRow;
+import com.kosign.wecms.domain.weinvoice.journal.JournalModel.Inv;
+import com.kosign.wecms.domain.weinvoice.journal.VatReconciler;
 import com.kosign.wecms.domain.weinvoice.repository.CompanyConnectionRepository.CompanyRow;
 import com.kosign.wecms.domain.weinvoice.repository.InvoiceCriteria;
 import com.kosign.wecms.domain.weinvoice.repository.InvoiceDetailRepository;
@@ -24,6 +26,7 @@ import com.kosign.wecms.domain.weinvoice.repository.InvoiceDetailRepository.Item
 import com.kosign.wecms.domain.weinvoice.repository.InvoiceDetailRepository.TaskRow;
 import com.kosign.wecms.domain.weinvoice.repository.InvoiceQueryRepository;
 import com.kosign.wecms.domain.weinvoice.repository.InvoiceSortField;
+import com.kosign.wecms.domain.weinvoice.repository.JournalRepository;
 import com.kosign.wecms.domain.weinvoice.repository.TagRepository;
 import org.springframework.stereotype.Service;
 
@@ -48,15 +51,18 @@ public class InvoiceQueryService {
     private final TagRepository tags;
     private final InvoiceFileService files;
     private final WeInvoiceJson json;
+    private final JournalRepository journal;
 
     public InvoiceQueryService(CompanyAccessGuard guard, InvoiceQueryRepository invoices, InvoiceDetailRepository details,
-                               TagRepository tags, InvoiceFileService files, WeInvoiceJson json) {
+                               TagRepository tags, InvoiceFileService files, WeInvoiceJson json,
+                               JournalRepository journal) {
         this.guard = guard;
         this.invoices = invoices;
         this.details = details;
         this.tags = tags;
         this.files = files;
         this.json = json;
+        this.journal = journal;
     }
 
     public InvoiceListResponse list(InvoiceFilter filter, int page, int size) {
@@ -148,7 +154,9 @@ public class InvoiceQueryService {
         String currency = InvoiceCodes.currency(WeInvoiceJson.firstNonBlank(
                 WeInvoiceJson.text(tc, "don_vi_tt"), WeInvoiceJson.text(raw, "dvtte")));
         BigDecimal rate = Optional.ofNullable(WeInvoiceJson.decimal(tc, "ty_gia")).orElse(WeInvoiceJson.decimal(raw, "tgia"));
-        BigDecimal vndRate = "VND".equals(currency) || rate == null || rate.signum() <= 0 ? BigDecimal.ONE : rate;
+        // A foreign-currency invoice without a rate has no VND value (UI Spec v1.2 B12) — never 1:1.
+        BigDecimal vndRate = "VND".equals(currency) ? BigDecimal.ONE
+                : rate == null || rate.signum() <= 0 ? null : rate;
         int tthai = InvoiceCodes.effectiveTthai(d.tthai(), WeInvoiceJson.text(raw, "_tthai_text"));
 
         List<InvoiceFileItem> fileList = files.list(d);
@@ -182,6 +190,7 @@ public class InvoiceQueryService {
         boolean known = d.catalogueMst() != null;
 
         List<TaskRow> taskRows = details.tasks(id);
+        VatReconciler.Result vat = vat(d.companyMst(), id);
         return new InvoiceDetail(
                 String.valueOf(d.id()),
                 d.companyMst(),
@@ -199,7 +208,7 @@ public class InvoiceQueryService {
                 d.tax(),
                 Optional.ofNullable(WeInvoiceJson.decimal(pay, "chiet_khau")).orElse(WeInvoiceJson.decimal(raw, "ttcktmai")),
                 d.total(),
-                d.total() == null ? null : d.total().multiply(vndRate),
+                d.total() == null || vndRate == null ? null : d.total().multiply(vndRate),
                 WeInvoiceJson.text(pay, "bang_chu"),
                 WeInvoiceJson.firstNonBlank(WeInvoiceJson.text(tc, "hinh_thuc_tt"), WeInvoiceJson.text(raw, "thtttoan")),
                 InvoiceCodes.status(tthai),
@@ -212,7 +221,7 @@ public class InvoiceQueryService {
                 known,
                 lookup(d, providerOnInvoice, providerOnInvoice != null && known,
                         fileList.stream().anyMatch(f -> "pdf".equals(f.kind()))),
-                items(id, parsed),
+                reconciled(items(id, parsed), vat),
                 taxes(pay),
                 fees(pay),
                 new InvoiceDetail.Signatures(
@@ -231,7 +240,36 @@ public class InvoiceQueryService {
                 InvoiceCodes.dueDate(d.dueText()),
                 d.dueText(),
                 referencedBy,
-                effectiveTotal(d.total(), referencedBy));
+                effectiveTotal(d.total(), referencedBy),
+                vat);
+    }
+
+    /** §3.14 reconciliation of the invoice (same as the auto-journal, source XML); null without XML lines. */
+    private VatReconciler.Result vat(String mst, long id) {
+        if (journal == null) return null;
+        List<Inv> found = journal.invoicesById(mst, List.of(id));
+        if (found.isEmpty() || found.get(0).lines().isEmpty()) return null;
+        return VatReconciler.check(found.get(0), VatReconciler.SRC_XML);
+    }
+
+    /**
+     * Items popup line tax (UI Spec v1.2 B8, prototype {@code ItemsTable}): the reconciled tax of a line with a
+     * percentage rate, 0 for every other line (promotion, note, KCT / KKKNT). The XML's own tax stays in
+     * {@code taxXml}. Without a reconciliation the XML tax is kept as is.
+     */
+    static List<InvoiceDetail.Item> reconciled(List<InvoiceDetail.Item> items, VatReconciler.Result vat) {
+        if (vat == null) return items;
+        Map<Integer, VatReconciler.LineVat> bySeq = vat.bySeq();
+        List<InvoiceDetail.Item> out = new ArrayList<>(items.size());
+        for (InvoiceDetail.Item it : items) {
+            VatReconciler.LineVat l = bySeq.get(it.lineNo());
+            BigDecimal tax = l != null && VatReconciler.pct(l.rate()).signum() > 0 && l.alloc() != null
+                    ? l.alloc() : BigDecimal.ZERO;
+            out.add(new InvoiceDetail.Item(it.lineNo(), it.lineKind(), it.code(), it.name(), it.unit(), it.qty(),
+                    it.price(), it.discount(), it.amount(), it.vatRate(), it.vatRateLabel(), tax, it.taxXml(),
+                    it.discountRate()));
+        }
+        return out;
     }
 
     /** Σ XML fees ({@code DSLPhi}), else the GDT list {@code tgtphi}; null when neither has one (UI Spec v1.2 §3.14). */
@@ -317,7 +355,8 @@ public class InvoiceQueryService {
         List<InvoiceDetail.Item> out = new ArrayList<>(rows.size());
         for (ItemRow r : rows) {
             out.add(new InvoiceDetail.Item(r.lineNo(), r.lineKind(), r.code(), r.name(), r.unit(), r.qty(), r.price(),
-                    r.discount(), r.amount(), InvoiceCodes.vatRate(r.vatRate()), r.vatRate(), r.taxAmount()));
+                    r.discount(), r.amount(), InvoiceCodes.vatRate(r.vatRate()), r.vatRate(), r.taxAmount(),
+                    r.taxAmount(), r.discountRate()));
         }
         if (!out.isEmpty()) return out;
         // Engine stores lines for every XML it parses; read the JSON only if the table is empty.
@@ -328,7 +367,8 @@ public class InvoiceQueryService {
                     WeInvoiceJson.text(h, "ten_hhdv"), WeInvoiceJson.text(h, "don_vi_tinh"),
                     WeInvoiceJson.decimal(h, "so_luong"), WeInvoiceJson.decimal(h, "don_gia"),
                     WeInvoiceJson.decimal(h, "st_ck"), WeInvoiceJson.decimal(h, "thanh_tien"),
-                    InvoiceCodes.vatRate(rate), rate, WeInvoiceJson.decimal(h, "tien_thue")));
+                    InvoiceCodes.vatRate(rate), rate, WeInvoiceJson.decimal(h, "tien_thue"),
+                    WeInvoiceJson.decimal(h, "tien_thue"), WeInvoiceJson.decimal(h, "tl_ck")));
         }
         return out;
     }

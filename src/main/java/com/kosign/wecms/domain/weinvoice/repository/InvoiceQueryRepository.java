@@ -35,8 +35,9 @@ import java.util.Map;
  *       {@code prvd_mst_xml} = written on the invoice only, for "needs a code"),
  *       CQT code, currency ({@code DVTTe}, {@code VNĐ} → {@code VND}), exchange rate
  *       ({@code TGia}) and the partner seen from the working MST.</li>
- *   <li>{@code conv} — adds {@code vnd_rate}: 1 for VND, else the invoice rate (1 when the
- *       invoice carries none, so the amount is at least visible).</li>
+ *   <li>{@code conv} — adds {@code vnd_rate}: 1 for VND, else the invoice rate; NULL when a
+ *       foreign-currency invoice carries none (UI Spec v1.2 B12, 2026-12-02: such an invoice is left
+ *       out of every VND total and counted as "thiếu tỷ giá" — never converted 1:1).</li>
  * </ul>
  * Engine values that only exist in JSONB ({@code list_raw}, {@code parsed}) are read here
  * rather than copied, so the backend never writes an engine table.
@@ -90,7 +91,7 @@ public class InvoiceQueryRepository {
 
     private static final String CONV = """
             ), conv AS (
-                SELECT b.*, CASE WHEN b.ccy = 'VND' THEN 1 ELSE COALESCE(NULLIF(b.raw_rate, 0), 1) END AS vnd_rate
+                SELECT b.*, CASE WHEN b.ccy = 'VND' THEN 1 ELSE NULLIF(b.raw_rate, 0) END AS vnd_rate
                   FROM base b
             )
             """;
@@ -197,7 +198,8 @@ public class InvoiceQueryRepository {
                        COALESCE(sum(c.tien_thue) FILTER (WHERE c.tthai_eff NOT IN (4, 6)), 0) AS tax,
                        COALESCE(sum(c.fee) FILTER (WHERE c.tthai_eff NOT IN (4, 6)), 0) AS fee,
                        COALESCE(sum(c.tong_tien) FILTER (WHERE c.tthai_eff NOT IN (4, 6)), 0) AS total,
-                       COALESCE(sum(c.tong_tien * c.vnd_rate) FILTER (WHERE c.tthai_eff NOT IN (4, 6)), 0) AS total_vnd
+                       COALESCE(sum(c.tong_tien * c.vnd_rate) FILTER (WHERE c.tthai_eff NOT IN (4, 6)), 0) AS total_vnd,
+                       count(*) FILTER (WHERE c.vnd_rate IS NULL AND c.tthai_eff NOT IN (4, 6)) AS missing_rate
                   FROM conv c
                 """ + filterWhere(c, p) + " GROUP BY c.ccy ORDER BY (c.ccy = 'VND') DESC, c.ccy");
         return db.jdbc().query(sql, p, (rs, n) -> new InvoiceKpis.CurrencyTotal(
@@ -207,7 +209,8 @@ public class InvoiceQueryRepository {
                 rs.getBigDecimal("tax"),
                 rs.getBigDecimal("fee"),
                 rs.getBigDecimal("total"),
-                rs.getBigDecimal("total_vnd")));
+                rs.getBigDecimal("total_vnd"),
+                rs.getLong("missing_rate")));
     }
 
     /**

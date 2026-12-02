@@ -111,7 +111,19 @@ public class LedgerService {
     /** Restores the standard chart and the standard posting defaults (prototype "Khôi phục danh mục chuẩn"). */
     public ChartResponse reset(String mstIn) {
         String mst = guard.requireCompany(mstIn).mst();
-        repo.seedChart(guard.ownerId(), mst, LedgerStandard.chart(), LedgerStandard.DEFAULTS.toMap(), guard.userId(), false);
+        String owner = guard.ownerId();
+        // Accounts outside the standard chart are deleted by the reset; posting defaults are reset too, but items,
+        // journal rules and saved vouchers would keep pointing at the deleted numbers → refuse and name them.
+        Set<String> removed = new HashSet<>();
+        loadChart(owner, mst).forEach(a -> removed.add(a.no()));
+        LedgerStandard.chart().forEach(a -> removed.remove(a.no()));
+        List<String> blocked = new ArrayList<>();
+        repo.referencesOutsideDefaults(owner, mst).entrySet().stream()
+                .filter(e -> removed.contains(e.getKey()) && e.getValue() > 0)
+                .sorted(Map.Entry.comparingByKey())
+                .forEach(e -> blocked.add(e.getKey() + " (" + e.getValue() + ")"));
+        if (!blocked.isEmpty()) throw new BusinessException("WBE3048", String.join(", ", blocked));
+        repo.seedChart(owner, mst, LedgerStandard.chart(), LedgerStandard.DEFAULTS.toMap(), guard.userId(), false);
         return chart(mst);
     }
 
@@ -138,12 +150,22 @@ public class LedgerService {
                 continue;
             }
             String parent = LedgerRules.blankToNull(r.parent());
-            if (parent == null && !no.isEmpty()) {
+            if (parent == null && existing != null) {
+                parent = existing.parent();
+            } else if (parent == null && !no.isEmpty()) {
                 Set<String> nos = new HashSet<>();
                 chart.forEach(a -> nos.add(a.no()));
                 parent = LedgerStandard.parentOf(no, nos);
             }
-            Account a = new Account(no, r.name(), parent, r.nature(), r.desc() == null && existing != null ? existing.desc() : r.desc(),
+            // A file without a (valid) Tính chất keeps the stored nature; a new account takes its parent's (prototype
+            // "Thêm" form copies the parent's nature too), "D" only without a parent.
+            String nature = LedgerRules.natureCode(r.nature());
+            if (nature == null) {
+                Account p = LedgerRules.find(chart, parent);
+                nature = existing != null ? existing.nature() : p != null ? p.nature() : "D";
+            }
+            String name = LedgerRules.blankToNull(r.name()) == null && existing != null ? existing.name() : r.name();
+            Account a = new Account(no, name, parent, nature, r.desc() == null && existing != null ? existing.desc() : r.desc(),
                     existing != null && existing.fx(), existing == null ? "" : existing.track(),
                     existing != null && existing.trackBank(),
                     r.nameEn() == null && existing != null ? existing.nameEn() : r.nameEn(),

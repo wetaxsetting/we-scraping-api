@@ -28,6 +28,32 @@ public class LedgerRepository {
     private static final Map<String, String> TRACK_FROM_DB = Map.of(
             "CUST", "customer", "SUPP", "supplier", "EMPL", "employee", "ALL", "any");
 
+    /** Account columns of {@code winv_jrnl_rule} (V6). */
+    static final List<String> JOURNAL_RULE_ACCOUNT_COLUMNS = List.of("main_acnt_cd", "cntr_acnt_cd", "vat_acnt_cd");
+
+    /**
+     * Moves the {@code debit} / {@code credit} of every voucher line from {@code :old} to {@code :new}, keeping the
+     * line order, for the MST's vouchers that are not exported ({@code stat_cd <> 'EXPORTED'}).
+     */
+    static final String RENAME_VOUCHER_LINES_SQL = """
+            UPDATE {app}.winv_jrnl_vchr v
+               SET line_data = (
+                       SELECT jsonb_agg(
+                                  CASE WHEN t.e->>'debit' = :old AND t.e->>'credit' = :old
+                                            THEN t.e || jsonb_build_object('debit', CAST(:new AS text), 'credit', CAST(:new AS text))
+                                       WHEN t.e->>'debit' = :old
+                                            THEN t.e || jsonb_build_object('debit', CAST(:new AS text))
+                                       WHEN t.e->>'credit' = :old
+                                            THEN t.e || jsonb_build_object('credit', CAST(:new AS text))
+                                       ELSE t.e END
+                                  ORDER BY t.ord)
+                         FROM jsonb_array_elements(v.line_data) WITH ORDINALITY AS t(e, ord)),
+                   mod_id = :userId, mod_dtm = :dtm
+             WHERE v.owner_id = :ownerId AND v.cmpn_mst = :mst AND v.stat_cd <> 'EXPORTED'
+               AND EXISTS (SELECT 1 FROM jsonb_array_elements(v.line_data) x
+                            WHERE x->>'debit' = :old OR x->>'credit' = :old)
+            """;
+
     private final WeInvoiceDb db;
 
     public LedgerRepository(WeInvoiceDb db) {
@@ -89,10 +115,27 @@ public class LedgerRepository {
     public Map<String, Integer> usage(String ownerId, String mst) {
         Map<String, Integer> out = new HashMap<>();
         db.jdbc().query(db.sql("""
+                        SELECT acnt_cd AS acnt, count(*) AS cnt FROM {app}.winv_acnt_dflt
+                         WHERE owner_id = :ownerId AND cmpn_mst = :mst AND acnt_cd IS NOT NULL AND acnt_cd <> ''
+                         GROUP BY acnt_cd
+                        """),
+                key(ownerId, mst), rs -> {
+                    out.put(rs.getString("acnt"), rs.getInt("cnt"));
+                });
+        referencesOutsideDefaults(ownerId, mst).forEach((k, v) -> out.merge(k, v, Integer::sum));
+        return out;
+    }
+
+    /**
+     * References that a reset of the posting defaults does not repair: the 6 accounts of every item, plus journal
+     * rules / saved vouchers ({@link #journalUsage}). Used to refuse "restore standard chart" while any of them
+     * points at an account the reset would delete.
+     */
+    public Map<String, Integer> referencesOutsideDefaults(String ownerId, String mst) {
+        Map<String, Integer> out = new HashMap<>();
+        db.jdbc().query(db.sql("""
                         SELECT acnt, count(*) AS cnt FROM (
-                            SELECT acnt_cd AS acnt FROM {app}.winv_acnt_dflt WHERE owner_id = :ownerId AND cmpn_mst = :mst
-                            UNION ALL
-                            SELECT unnest(ARRAY[inv_acnt_cd, exp_acnt_cd, rev_acnt_cd, disc_acnt_cd, allow_acnt_cd, rtn_acnt_cd])
+                            SELECT unnest(ARRAY[inv_acnt_cd, exp_acnt_cd, rev_acnt_cd, disc_acnt_cd, allow_acnt_cd, rtn_acnt_cd]) AS acnt
                               FROM {app}.winv_item WHERE owner_id = :ownerId AND cmpn_mst = :mst
                         ) u
                          WHERE acnt IS NOT NULL AND acnt <> ''
@@ -158,7 +201,9 @@ public class LedgerRepository {
 
     /**
      * Inserts or overwrites one account. When {@code originalNo} differs from the new number the row is renamed and
-     * every reference (posting defaults, item accounts) follows.
+     * every reference follows: posting defaults, item accounts, journal rules and the lines of saved vouchers that
+     * are not exported yet (an exported voucher keeps the number it was exported with). The journal tables (V6) are
+     * skipped on a database where they do not exist yet.
      */
     public void saveAccount(String ownerId, String mst, Account a, String originalNo, String userId) {
         db.tx().executeWithoutResult(s -> {
@@ -177,6 +222,15 @@ public class LedgerRepository {
                 for (String col : List.of("inv_acnt_cd", "exp_acnt_cd", "rev_acnt_cd", "disc_acnt_cd", "allow_acnt_cd", "rtn_acnt_cd")) {
                     db.jdbc().update(db.sql("UPDATE {app}.winv_item SET " + col + " = :new"
                             + " WHERE owner_id = :ownerId AND cmpn_mst = :mst AND " + col + " = :old"), p);
+                }
+                if (tableExists("winv_jrnl_rule")) {
+                    for (String col : JOURNAL_RULE_ACCOUNT_COLUMNS) {
+                        db.jdbc().update(db.sql("UPDATE {app}.winv_jrnl_rule SET " + col + " = :new, mod_id = :userId, mod_dtm = :dtm"
+                                + " WHERE owner_id = :ownerId AND cmpn_mst = :mst AND " + col + " = :old"), p);
+                    }
+                }
+                if (tableExists("winv_jrnl_vchr")) {
+                    db.jdbc().update(db.sql(RENAME_VOUCHER_LINES_SQL), p);
                 }
             }
             upsertAccounts(ownerId, mst, List.of(a), userId, dtm);
@@ -270,6 +324,13 @@ public class LedgerRepository {
                         .addValue("userId", userId)
                         .addValue("dtm", dtm))
                 .toArray(SqlParameterSource[]::new);
+    }
+
+    /** The app-schema table exists (no error inside a transaction when V6 is not applied yet). */
+    private boolean tableExists(String table) {
+        Boolean exists = db.jdbc().queryForObject("SELECT to_regclass(:t) IS NOT NULL",
+                new MapSqlParameterSource("t", db.sql("{app}." + table)), Boolean.class);
+        return Boolean.TRUE.equals(exists);
     }
 
     static MapSqlParameterSource key(String ownerId, String mst) {
