@@ -67,13 +67,27 @@ public final class JournalEngine {
 
     /** {@code MV}/{@code BR} + template + symbol + {@code -} + number without leading zeros (≤ 20 characters). */
     public static String voucherNo(Inv inv) {
+        return voucherNo(inv, "");
+    }
+
+    /**
+     * Voucher number with a suffix (MISA split {@code -NK} / {@code -HH} / {@code -DV}, §3.18) within 20 characters.
+     * Too long → the template is dropped first, then the left of the symbol; the {@code MV}/{@code BR} prefix, the
+     * invoice number and the suffix are always kept.
+     */
+    public static String voucherNo(Inv inv, String suffix) {
         String prefix = inv.purchase() ? "MV" : "BR";
+        String sfx = suffix == null ? "" : suffix;
         String no = stripZeros(inv.number());
         String sym = inv.symbol() == null ? "" : inv.symbol().trim();
         String tpl = inv.templateNo() == null ? "" : inv.templateNo().trim();
-        String v = prefix + tpl + sym + "-" + no;
-        if (v.length() > VNO_MAX) v = prefix + sym + "-" + no;
-        if (v.length() > VNO_MAX) v = v.substring(v.length() - VNO_MAX);
+        String v = prefix + tpl + sym + "-" + no + sfx;
+        if (v.length() > VNO_MAX) v = prefix + sym + "-" + no + sfx;
+        if (v.length() > VNO_MAX) {
+            String body = sym + "-" + no;
+            int room = Math.max(0, VNO_MAX - prefix.length() - sfx.length());
+            v = prefix + body.substring(Math.max(0, body.length() - room)) + sfx;
+        }
         return v;
     }
 

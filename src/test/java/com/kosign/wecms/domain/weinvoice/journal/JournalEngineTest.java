@@ -10,6 +10,7 @@ import com.kosign.wecms.domain.weinvoice.journal.JournalModel.OrigPosting;
 import com.kosign.wecms.domain.weinvoice.journal.JournalModel.RateSum;
 import com.kosign.wecms.domain.weinvoice.journal.JournalModel.Related;
 import com.kosign.wecms.domain.weinvoice.journal.JournalModel.Rule;
+import com.kosign.wecms.domain.weinvoice.journal.JournalModel.Voucher;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -62,7 +63,32 @@ class JournalEngineTest {
         assertThat(JournalEngine.voucherNo(s)).startsWith("BR");
         Inv longNo = new Inv(1, "purchase", null, "1", "C26TAA", "00012345678901", null, null, 1, false, "VND", null,
                 null, null, null, null, false, List.of(), List.of(), List.of(), null, null, null, null);
-        assertThat(JournalEngine.voucherNo(longNo)).hasSizeLessThanOrEqualTo(20);
+        assertThat(JournalEngine.voucherNo(longNo)).hasSizeLessThanOrEqualTo(20).startsWith("MV").endsWith("12345678901");
+    }
+
+    /** Regression (audit M1): a split MISA voucher of an 8-digit invoice used to become "V1C26TCP-12345678-NK". */
+    @Test
+    void misaSplitVoucherNumberKeepsPrefixNumberAndSuffix() {
+        Inv i = new Inv(1, "purchase", null, "1", "C26TCP", "12345678", null, null, 1, false, "VND", null,
+                null, null, null, null, false, List.of(), List.of(), List.of(), null, null, null, null);
+        Voucher v = new Voucher(1, "purchase", JournalEngine.voucherNo(i), "approved", List.of(), null,
+                "VND", null, false, "xml", null, null, null, null);
+        assertThat(v.vno()).isEqualTo("MV1C26TCP-12345678");
+        JournalWorkbook.Doc d = new JournalWorkbook.Doc(i, v, null);
+
+        assertThat(JournalWorkbook.voucherNo(d, "-NK")).isEqualTo("MVC26TCP-12345678-NK");
+        assertThat(JournalWorkbook.voucherNo(d, "")).isEqualTo("MV1C26TCP-12345678");
+
+        Inv shortNo = new Inv(1, "sales", null, "1", "C26TCP", "0001234", null, null, 1, false, "VND", null,
+                null, null, null, null, false, List.of(), List.of(), List.of(), null, null, null, null);
+        Voucher sv = new Voucher(1, "sales", JournalEngine.voucherNo(shortNo), "approved", List.of(), null,
+                "VND", null, false, "xml", null, null, null, null);
+        // fits → saved number + suffix, unchanged
+        assertThat(JournalWorkbook.voucherNo(new JournalWorkbook.Doc(shortNo, sv, null), "-DV")).isEqualTo("BR1C26TCP-1234-DV");
+
+        Inv huge = new Inv(1, "purchase", null, "1", "C26TCP", "123456789012", null, null, 1, false, "VND", null,
+                null, null, null, null, false, List.of(), List.of(), List.of(), null, null, null, null);
+        assertThat(JournalEngine.voucherNo(huge, "-HH")).hasSize(20).startsWith("MV").endsWith("123456789012-HH");
     }
 
     @Test

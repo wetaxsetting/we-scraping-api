@@ -248,7 +248,7 @@ public final class JournalWorkbook {
             for (MisaLine l : lines) split.computeIfAbsent(kindOf(d, l), k -> new ArrayList<>()).add(l);
             boolean mixed = split.size() > 1;
             for (var s : split.entrySet()) {
-                String vno = voucherNo(d.v().vno(), mixed ? s.getKey().suffix : "");
+                String vno = voucherNo(d, mixed ? s.getKey().suffix : "");
                 for (MisaLine l : s.getValue()) rows.get(s.getKey()).add(misaRow(s.getKey(), d, l, vno));
             }
         }
@@ -376,10 +376,14 @@ public final class JournalWorkbook {
         return row;
     }
 
-    /** {@code vno} + suffix within MISA's 20 characters (the left of the number is cut first). */
-    static String voucherNo(String vno, String suffix) {
-        String s = nz(vno) + suffix;
-        return s.length() <= 20 ? s : s.substring(s.length() - 20);
+    /**
+     * Saved voucher number + split suffix within MISA's 20 characters. Kept as saved when it fits (an exported voucher
+     * keeps its number); otherwise rebuilt by {@link JournalEngine#voucherNo(Inv, String)}, which keeps the
+     * {@code MV}/{@code BR} prefix, the invoice number and the suffix.
+     */
+    static String voucherNo(Doc d, String suffix) {
+        String s = nz(d.v().vno()) + suffix;
+        return s.length() <= 20 ? s : JournalEngine.voucherNo(d.inv(), suffix);
     }
 
     /** % thuế GTGT cell: 10 / 8 / 5 / 0 as numbers, KCT / KKKNT as text. */
