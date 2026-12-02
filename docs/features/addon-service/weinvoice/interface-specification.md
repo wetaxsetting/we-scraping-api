@@ -290,6 +290,63 @@ Invoice rules: period on `ngay_lap`; `ban` = output, `mua` = input; replaced (4)
 (invoice, rate) from the XML per-rate summary, else XML lines, else header with derived rate; × exchange rate when
 not VND. Engine rows are never written (no lock marker). The annex Excel export of the WeCMS module is not exposed.
 
+## Chart of accounts and catalogue (Danh mục, UI Spec v1.2 §3.16–3.17, 2026-12-02)
+
+Record: [weinvoice-ledger-catalog-v1-2-2026-12-02.md](weinvoice-ledger-catalog-v1-2-2026-12-02.md). One chart (TT99 seed),
+posting defaults, item groups, units and items per (signed-in user, MST). `{mst}` must be an active tax code of the user
+(`WBE3001` / `WBE3002`). Writes answer `Result { ok, error?, params? }` — `ok=false` carries the spec's validation key
+(e.g. `acc.err_dup`) for the screen to translate; missing entries / incomplete requests → `WBE3045`.
+
+| Method | Path | Request | `data` |
+|---|---|---|---|
+| GET | `/companies/{mst}/ledger/accounts` | — | `{ accounts[{ no, name, nature, active, track, track_bank, fx, parent }], customized, defaults, usage[] }` |
+| POST | `/companies/{mst}/ledger/accounts` | `{ account, original_no? }` | `Result` |
+| DELETE | `/companies/{mst}/ledger/accounts/{no}` | — (unused, no children) | `Result` |
+| PUT | `/companies/{mst}/ledger/accounts/{no}/active` | `{ active }` | `Result` |
+| POST | `/companies/{mst}/ledger/accounts/import` | `{ rows[] }` (parsed by the screen) | `{ added, updated, skipped, errors[] }` |
+| POST | `/companies/{mst}/ledger/accounts/reset` | — | chart (back to the standard) |
+| PUT · POST | `/companies/{mst}/ledger/posting-defaults` · `/reset` | `PostingDefaults` (10 keys) · — | `Result` |
+| GET | `/companies/{mst}/ledger/accounts/export?template=` | — | XLSX |
+| GET | `/companies/{mst}/catalog` | — | `{ groups[], units[], items[] }` |
+| POST · PUT · DELETE | `/catalog/groups` · `/catalog/groups/{code}/active` · `/catalog/groups/{code}` | group · `{ active }` · — | `Result` |
+| POST · PUT · DELETE | `/catalog/units` · `/catalog/units/active` · `/catalog/units/{id}` | unit · `{ ids, active }` · — | `Result` |
+| GET | `/catalog/units/suggestions` · `/catalog/units/export` | — | `[{ name, count }]` · XLSX |
+| POST | `/catalog/items` · `/catalog/items/batch` | item · `{ items[] }` | `Result` · `{ saved, errors[] }` |
+| PUT · POST | `/catalog/items/active` · `/catalog/items/delete` · `/catalog/items/bulk` | `{ ids, active }` · `{ ids }` · `{ ids, field, value }` | `Result` |
+| POST | `/catalog/items/export?template=` | `{ ids? }` | XLSX |
+| GET | `/catalog/items/{id}/history` | — | `[{ at, user, field, from, to }]` |
+
+(Catalogue paths are under `/companies/{mst}`.)
+
+## Auto journal (Thuế › Tự động hạch toán, UI Spec v1.2 §3.9, §3.13–3.15, §3.18, 2026-12-02)
+
+Record: [weinvoice-auto-journal-v1-2-2026-12-02.md](weinvoice-auto-journal-v1-2-2026-12-02.md). Base
+`/companies/{mst}/journal`. One saved voucher per (user, MST, invoice): `draft` → `approved` → `exported`. Engine invoices
+are read only. Accounts must be active leaf accounts of the MST chart (otherwise listed in `flags.invalid_accounts`).
+Unknown voucher / bad period → `WBE3046`; changing an exported voucher → `WBE3047` (unlock first).
+
+| Method | Path | Request | `data` |
+|---|---|---|---|
+| POST | `/open` | `{ from, to, include_cash_register }` | `JournalView` — drafts missing for the period are proposed and saved first (`created`) |
+| POST | `/reprocess` | `{ from, to, include_cash_register, mode new·unedited·selected, inv_ids[] }` | `{ count }` |
+| PUT | `/vouchers/{inv_id}/entries/{entry_id}` | `{ side debit·credit, account }` (blank = back to proposal) | `VoucherView` |
+| PUT | `/vouchers/{inv_id}/entries/{entry_id}/class` | `{ cls goods·service }` | `VoucherView` |
+| PUT | `/vouchers/{inv_id}/rate` · `/vat-source` | `{ rate }` (null = invoice rate) · `{ src xml·calc }` | `VoucherView` |
+| POST | `/vouchers/{inv_id}/unlock` | — | `VoucherView` (back to `approved`) |
+| DELETE | `/vouchers/{inv_id}` | — (source changed only) | `{ count }` |
+| POST | `/vouchers/status` | `{ inv_ids[], status draft·approved }` | `{ count }` (exported vouchers untouched) |
+| POST | `/vouchers/bulk-account` | `{ targets[{ inv_id, entry_ids[] }], side main·counter·vat, account }` | `{ count }` |
+| GET · POST | `/rules` | — · `{ id?, direction, partner_mst, partner_name, keyword, match contains·starts·equals, line_kind, vat_rate, main, counter, vat_acc, enabled, src manual·learned }` | `RuleView[]` (ordered) |
+| PUT · POST · POST · DELETE | `/rules/{id}/enabled` · `/move` · `/duplicate` · `/rules/{id}` | `{ enabled }` · `{ delta ±1 }` · — · — | `RuleView[]` |
+| POST | `/export` | `{ from, to, format listing·general·fast·misa, inv_ids[] }` | XLSX (MISA: ZIP); header `X-Voucher-Count`; import formats mark the vouchers `exported` |
+
+`JournalView { from, to, invoices, skipped{ cancelled, replaced, cash_register }, created, by_rule, edited_sides, vouchers[VoucherView], rules[RuleView] }`.
+`VoucherView { inv_id, direction, date, template_no, symbol, number, partner_mst, partner_name, tthai, cash_register, has_xml, vno, status,
+currency, rate, xml_rate, rate_edited, vat_src, entries[], edited{ entry_id: [side] }, cls{}, by_rule, vat, flags{ outdated, src_changed,
+no_rate, total_bad, orig_exported, invalid_accounts[] }, related?, exported_at, export_fmt, updated_at, list_no, non_taxable, other }`.
+Entry ids: `i<seq>` item line, `m` whole invoice (no lines), `f<n>` fee, `v:<rate>:<n>` VAT group; `posted=false` for
+promotion / note / zero lines. `vat { status match·round·abnormal, src, unit, basis ltsuat·total·none, lines[], rates[], totals{} }`.
+
 ## Partner API (WeCMS)
 
 | Method | Path | Request | `data` |
@@ -352,6 +409,9 @@ key → HTTP 401, `WBE3019`.
 | WBE3042 | Bulk PDF job not found / expired / not the user's |
 | WBE3043 | Bulk PDF job still running (retry refused) |
 | WBE3044 | Bulk PDF ZIP not packed yet |
+| WBE3045 | Catalogue entry not found / request incomplete |
+| WBE3046 | Journal voucher not found / invalid period |
+| WBE3047 | Journal voucher already exported — unlock first |
 
 House codes still apply: `WBE_VALIDATION` (bad / missing parameter), `WBE_DB` (database fault),
 `WBE1003` (access denied — e.g. a non-admin changing connections), `WBE1401` (session expired).
