@@ -100,6 +100,8 @@ Web record.
 no data change (standard rows are copied by the backend on first open). Rollback: `DROP` the new tables / sequences
 (DESTRUCTIVE — only before users have entered data; DBA review).
 
+DBA runner (2026-12-02): [`docs/sql/2026/create-weinvoice-ledger-catalog-journal-tables-2026-12-02.sql`](../../../sql/2026/create-weinvoice-ledger-catalog-journal-tables-2026-12-02.sql) — V5 + V6 in one transaction (exact copies of the two files), pre-check, in-transaction shape check (rolls back on mismatch), post-check, optional grants, rollback notes. Parsed with the PostgreSQL parser (`pglast`); **not executed on any database**.
+
 ### Database Execution Status
 
 | Environment | Required | Executor | Status | Executed Date | Verification |

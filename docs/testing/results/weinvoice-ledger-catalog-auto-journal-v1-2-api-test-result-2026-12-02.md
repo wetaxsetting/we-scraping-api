@@ -54,6 +54,7 @@ Branch: `sit` · Base commit: `b97c8dc` · Commit: NOT COMMITTED.
 |---|---|
 | `V5__winv_ledger_catalog.sql`, `V6__winv_journal.sql` executed on LOCAL / SIT | NOT RUN — manual DBA step, not run by tooling |
 | Repository SQL against real tables | BLOCKED — depends on V5 / V6 |
+| DBA runner `docs/sql/2026/create-weinvoice-ledger-catalog-journal-tables-2026-12-02.sql` parses (PostgreSQL grammar via `pglast` 8.4: 67 statements; both `DO` blocks as PL/pgSQL); every V5 / V6 statement present verbatim; expected column counts read from the DDL | PASS (static only) |
 
 ## Security / Permission Verification
 

@@ -10,7 +10,7 @@
 -- nothing applies DDL at startup. Run AFTER V1__winv_schema.sql. The schema
 -- name `weinvoice` is the default of WECMS_WEINVOICE_APP_SCHEMA; replace it if
 -- an environment uses another name. Must be applied BEFORE the backend that
--- serves /companies/{mst}/accounts, /item-groups, /units, /items is deployed
+-- serves /companies/{mst}/ledger/* and /companies/{mst}/catalog* is deployed
 -- (without it those endpoints answer WBE_DB; every other screen is unaffected).
 --
 -- UI Spec v1.2 §3.16 (Hệ thống tài khoản) and §3.17 (VTHH · Nhóm VTHH · Đơn vị

@@ -102,6 +102,8 @@ voucher (re-propose / merge rewrites them all), so one `jsonb` column keeps the 
 account validity is checked against the chart in code, not by FK (a stopped account must stay in a saved voucher and be
 flagged, not rejected by the DB).
 
+DBA runner (2026-12-02): [`docs/sql/2026/create-weinvoice-ledger-catalog-journal-tables-2026-12-02.sql`](../../../sql/2026/create-weinvoice-ledger-catalog-journal-tables-2026-12-02.sql) — V5 + V6 in one transaction (exact copies of the two files), pre-check, in-transaction shape check (rolls back on mismatch), post-check, optional grants, rollback notes. Parsed with the PostgreSQL parser (`pglast`); **not executed on any database**.
+
 ### Database Execution Status
 
 | Environment | Required | Executor | Status | Executed Date | Verification |
