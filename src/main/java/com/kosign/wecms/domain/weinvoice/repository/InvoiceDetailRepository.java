@@ -34,7 +34,8 @@ public class InvoiceDetailRepository {
                                i.khmshdon, i.khhdon, i.shdon, i.ngay_lap, i.tien_chua_thue, i.tien_thue, i.tong_tien,
                                i.tthai, i.list_raw::text AS list_raw, i.first_seen_at,
                                x.parsed::text AS parsed, x.mst_tcgp, x.ma_tra_cuu, x.lookup_url, x.xml_path,
-                               x.fetched_at AS xml_fetched_at, x.gdt_pdf_path,
+                               x.fetched_at AS xml_fetched_at,
+                               COALESCE(x.gdt_pdf_path, i.gdt_pdf_path) AS gdt_pdf_path,
                                p.pdf_path, p.source_id AS pdf_source, p.fetched_at AS pdf_fetched_at,
                                (SELECT d.nguon FROM {eng}.invoice_details d
                                  WHERE d.invoice_id = i.id ORDER BY d.line_no LIMIT 1) AS detail_source,
