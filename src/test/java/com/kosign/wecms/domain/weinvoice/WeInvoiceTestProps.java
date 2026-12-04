@@ -12,7 +12,8 @@ public final class WeInvoiceTestProps {
     private WeInvoiceTestProps() {
     }
 
-    public static WeInvoiceProperties enabled(String partnerKeys, int maxCompanies) {
+    /** {@code maxCompanies} null = no limit. */
+    public static WeInvoiceProperties enabled(String partnerKeys, Integer maxCompanies) {
         return new WeInvoiceProperties(true,
                 new WeInvoiceProperties.Db("jdbc:postgresql://localhost:5432/weinvoice", "u", "p", 1),
                 "public", "weinvoice", "build/tmp/engine-out", "build/tmp/weinvoice-store", KEY_B64,

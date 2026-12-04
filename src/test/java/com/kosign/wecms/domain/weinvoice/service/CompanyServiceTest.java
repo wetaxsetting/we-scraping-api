@@ -2,6 +2,7 @@ package com.kosign.wecms.domain.weinvoice.service;
 
 import com.kosign.wecms.common.exception.BusinessException;
 import com.kosign.wecms.domain.weinvoice.WeInvoiceTestProps;
+import com.kosign.wecms.domain.weinvoice.dto.CompanyListResponse;
 import com.kosign.wecms.domain.weinvoice.common.CompanyAccessGuard;
 import com.kosign.wecms.domain.weinvoice.common.WeInvoiceSecretCipher;
 import com.kosign.wecms.domain.weinvoice.dto.CompanyCreateRequest;
@@ -123,6 +124,25 @@ class CompanyServiceTest {
         when(scraping.loginTest(any(), any(), any())).thenReturn(OK);
         service.create(new CompanyCreateRequest("1201496252", null, "pw", null));
         verify(companies).upsert(eq(OWNER), eq("1201496252"), isNull(), eq("1201496252"), anyString(), eq("CONNECTED"), eq(OWNER));
+    }
+
+    /** docs/issues/weinvoice-unlimited-tax-codes-per-user-2026-11-16.md — blank max-companies = no limit. */
+    @Test
+    void noConfiguredMaximum_aUserWithManyTaxCodesCanStillAddOne_andTheQuotaHasNoMax() {
+        CompanyService unlimited = new CompanyService(companies, guard, cipher, scraping, WeInvoiceTestProps.enabled("", null));
+        List<String> twenty = java.util.stream.IntStream.range(0, 20).mapToObj(i -> String.format("01012431%02d", i)).toList();
+        when(companies.find(OWNER, "1201496252"))
+                .thenReturn(Optional.empty(), Optional.of(row("1201496252", "1201496252", false)));
+        when(scraping.loginTest(any(), any(), any())).thenReturn(OK);
+
+        unlimited.create(new CompanyCreateRequest("1201496252", null, "pw", null));
+
+        verify(companies).upsert(eq(OWNER), eq("1201496252"), isNull(), eq("1201496252"), anyString(), eq("CONNECTED"), eq(OWNER));
+        verify(companies, never()).activeMsts(OWNER);   // nothing to count against
+        when(companies.listActive(OWNER)).thenReturn(twenty.stream().map(m -> row(m, m, false)).toList());
+        CompanyListResponse list = unlimited.list();
+        assertThat(list.quota().used()).isEqualTo(20);
+        assertThat(list.quota().max()).isNull();
     }
 
     @Test

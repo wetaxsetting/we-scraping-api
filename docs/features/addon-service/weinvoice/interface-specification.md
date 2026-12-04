@@ -35,7 +35,7 @@ Body `{ email, user_nm, user_pw, clph_no?, cmpn_nm? }`. Creates a WeInvoice-owne
 
 | Method | Path | Request | `data` |
 |---|---|---|---|
-| GET | `/me` | — | `user_id, user_name, lang_cd, admin, companies[CompanyItem], working_company_mst, max_companies, test_data_enabled, shortcuts{}` |
+| GET | `/me` | — | `user_id, user_name, lang_cd, admin, companies[CompanyItem], working_company_mst, max_companies (null = no limit), test_data_enabled, shortcuts{}` |
 | PUT | `/me/preferences` | `{ lang_cd?: vi\|en\|ko, default_company_mst?, shortcuts?: {} }` — null keeps the value | same as `GET /me` |
 | GET | `/requests/{request_id}` | — | `request_id, type, company_mst, trigger, status, step, params{}, progress{}, result{}, error, cancel_requested, created_at, started_at, finished_at` — `type` ∈ sync · fetch_xml · fetch_pdf · login_test · import · test_data; `status` ∈ queued · running · done · partial · failed · cancelled |
 | GET | `/dashboard?company_mst=&year=` | `year` default current | `kpis{count, sales_count, purchase_count, sales_total, purchase_total, out_vat, in_vat, vat_payable}`, `months[12]{month, sales, purchase, sales_count, purchase_count}`, `data_status{missing_xml, missing_xml_purchase, missing_xml_sales, no_code_no_xml, missing_pdf, missing_pdf_purchase, missing_pdf_sales, incomplete_periods[]}` (coded = symbol not `K…`; replaced / cancelled left out; `_purchase` / `_sales` split the totals — 2026-11-17), `top_suppliers[5]{tax_id, name, count, total}`, `last_sync{finished_at, status}` |
@@ -155,7 +155,7 @@ upload is accepted, takes the XML slot and is not re-parsed (the record already 
 
 | Method | Path | Request | `data` |
 |---|---|---|---|
-| GET | `/companies` | — | `{ companies[CompanyItem], quota{used, max} }` |
+| GET | `/companies` | — | `{ companies[CompanyItem], quota{used, max} }` — `max` null = no limit (default; `WECMS_WEINVOICE_MAX_COMPANIES` > 0 sets one) |
 | POST | `/companies` | `{ company_mst, gdt_username?, password, label? }` | `CompanyItem` (`connected`) — GDT login verified first through the scraping engine (synchronous, ~3–10 s, ≤ 90 s); nothing stored on `WBE3027` / `WBE3028` |
 | PUT | `/companies/{mst}/password` | `{ password, gdt_username? }` | `CompanyItem` — same verification; the old password stays on `WBE3027` / `WBE3028` |
 | PATCH | `/companies/{mst}` | `{ label?, default_company? }` | `CompanyItem` |
@@ -375,7 +375,7 @@ key → HTTP 401, `WBE3019`.
 | WBE3001 | Tax code malformed (10 or 10-3 digits) |
 | WBE3002 | Tax code not managed by the signed-in user (Partner API: not known to the engine) |
 | WBE3003 | Tax code already connected |
-| WBE3004 | Tenant quota of tax codes reached |
+| WBE3004 | Tax-code limit of the user reached (only when `WECMS_WEINVOICE_MAX_COMPANIES` > 0) |
 | WBE3005 | Invoice not found (or not visible to the signed-in user) |
 | WBE3006 | File not found |
 | WBE3007 | Engine file (GDT, provider, mail) cannot be deleted |

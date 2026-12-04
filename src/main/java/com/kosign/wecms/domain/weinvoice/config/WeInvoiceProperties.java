@@ -54,7 +54,10 @@ public record WeInvoiceProperties(
         /** Domain of the per-MST receiving address {@code hd-<mst>@<domain>}. Blank = not offered. */
         String mailDomain,
 
-        /** Maximum number of tax codes one user account may manage (UI Spec 3.1, prototype value 5). */
+        /**
+         * Maximum number of tax codes one user account may manage. Blank / &le; 0 = no limit (default since
+         * 2026-11-16; UI Spec 3.1 only had a prototype value of 5, "to be confirmed").
+         */
         Integer maxCompanies,
 
         /** Enables {@code POST /test-data/load} (acceptance data set, dev / SIT only). */
@@ -81,7 +84,6 @@ public record WeInvoiceProperties(
 ) {
 
     private static final Pattern SCHEMA = Pattern.compile("[A-Za-z_][A-Za-z0-9_]{0,62}");
-    private static final int DEFAULT_MAX_COMPANIES = 5;
 
     public WeInvoiceProperties {
         // Boolean, not boolean: the .env templates are keys-only, and a blank value binds to null,
@@ -94,8 +96,8 @@ public record WeInvoiceProperties(
         if (microsoft == null) {
             microsoft = new Microsoft(null, null, null);
         }
-        if (maxCompanies == null || maxCompanies <= 0) {
-            maxCompanies = DEFAULT_MAX_COMPANIES;
+        if (maxCompanies != null && maxCompanies <= 0) {
+            maxCompanies = null;   // no limit
         }
         if (enabled) {
             if (db == null) {

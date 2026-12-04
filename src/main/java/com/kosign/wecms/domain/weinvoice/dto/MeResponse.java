@@ -9,6 +9,7 @@ import java.util.Map;
  * @param langCd             WeInvoice language preference, else the login language
  * @param workingCompanyMst  default MST of the user, else of the user, else the first one
  * @param shortcuts          saved keyboard shortcuts (free-form, owned by the UI)
+ * @param maxCompanies       tax codes the user may manage; null = no limit
  */
 public record MeResponse(
         String userId,
@@ -17,7 +18,7 @@ public record MeResponse(
         boolean admin,
         List<CompanyItem> companies,
         String workingCompanyMst,
-        int maxCompanies,
+        Integer maxCompanies,
         boolean testDataEnabled,
         Map<String, Object> shortcuts) {
 }

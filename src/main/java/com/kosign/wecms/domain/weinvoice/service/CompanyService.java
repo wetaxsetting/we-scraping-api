@@ -127,6 +127,8 @@ public class CompanyService {
     }
 
     private void requireQuota(String ownerId) {
+        // No configured maximum (the default) = no limit.
+        if (props.maxCompanies() == null) return;
         if (companies.activeMsts(ownerId).size() >= props.maxCompanies()) {
             throw new BusinessException("WBE3004", props.maxCompanies());
         }

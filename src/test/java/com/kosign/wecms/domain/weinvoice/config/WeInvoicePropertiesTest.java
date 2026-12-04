@@ -83,7 +83,7 @@ class WeInvoicePropertiesTest {
 
         assertThat(p.enabled()).isFalse();
         assertThat(p.testDataEnabled()).isFalse();
-        assertThat(p.maxCompanies()).isEqualTo(5);
+        assertThat(p.maxCompanies()).isNull();   // blank = no limit
         assertThat(p.partnerKeyList()).isEmpty();
         WeInvoiceDb db = new WeInvoiceDb(p);
         assertThat(db.enabled()).isFalse();
@@ -92,9 +92,16 @@ class WeInvoicePropertiesTest {
     }
 
     @Test
-    void maxCompaniesDefaultsToFive() {
-        WeInvoiceProperties p = new WeInvoiceProperties(false, null, null, null, null, null, null, null, null, null, false, null, null, null);
-        assertThat(p.maxCompanies()).isEqualTo(5);
+    void maxCompanies_blankOrNotPositiveMeansNoLimit_positiveIsKept() {
+        // docs/issues/weinvoice-unlimited-tax-codes-per-user-2026-11-16.md — the default was 5.
+        assertThat(new WeInvoiceProperties(false, null, null, null, null, null, null, null, null, null, false, null, null, null)
+                .maxCompanies()).isNull();
+        assertThat(new WeInvoiceProperties(false, null, null, null, null, null, null, null, null, 0, false, null, null, null)
+                .maxCompanies()).isNull();
+        assertThat(new WeInvoiceProperties(false, null, null, null, null, null, null, null, null, -1, false, null, null, null)
+                .maxCompanies()).isNull();
+        assertThat(new WeInvoiceProperties(false, null, null, null, null, null, null, null, null, 7, false, null, null, null)
+                .maxCompanies()).isEqualTo(7);
     }
 
     /** Mailbox connections 2026-11-12: the Microsoft keys are optional — blank / missing never stops startup. */
