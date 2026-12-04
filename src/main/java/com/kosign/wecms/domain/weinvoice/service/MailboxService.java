@@ -298,7 +298,7 @@ public class MailboxService {
         return password;
     }
 
-    /** {@code ONE} needs one of the owner's active tax codes ({@code WBE3001} / {@code WBE3002}); {@code ALL} has none. */
+    /** {@code ONE} needs one of the owner's verified tax codes ({@code WBE3001} / {@code WBE3002} / {@code WBE3049}); {@code ALL} has none. */
     private Scope scope(String ownerId, String companyScope, String companyMst) {
         String scope = isBlank(companyScope) ? SCOPE_ONE : code(companyScope);
         if (SCOPE_ALL.equals(scope)) {
@@ -311,8 +311,11 @@ public class MailboxService {
             throw new IllegalArgumentException("company_mst: required when company_scope is ONE");
         }
         String mst = WeInvoiceIds.requireTaxId(companyMst);
-        companies.find(ownerId, mst).filter(c -> !c.deleted())
+        CompanyConnectionRepository.CompanyRow row = companies.find(ownerId, mst).filter(c -> !c.deleted())
                 .orElseThrow(() -> new BusinessException("WBE3002", mst));
+        if (!row.verified()) {
+            throw new BusinessException("WBE3049", mst);
+        }
         return new Scope(SCOPE_ONE, mst);
     }
 

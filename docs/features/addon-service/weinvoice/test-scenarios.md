@@ -27,6 +27,9 @@ under `src/test/java/com/kosign/wecms/domain/weinvoice/`; "DB" = needs the WeInv
 | C3 | Add when the quota is reached | `WBE3004` | Unit |
 | C4 | Re-add a removed MST | verified again, row revived, new password, `CONNECTED` | Unit |
 | C5 | Any response, any log line | never contains the password or its ciphertext | Unit |
+| C6 | (2026-12-04) MST row added from an upload without password (`NEED_PASSWORD` / `PENDING`): list, detail, files, exports, dashboard, mailbox ONE scope | `WBE3049` "chưa kết nối Cục Thuế"; invoice ids answer `WBE3005`; row still editable (enter password, label, delete) | Unit |
+| C7 | (2026-12-04) Same row after the password is accepted (`CONNECTED`), and later `ERROR` / `EXPIRED` | data visible again; the stored invoices are the one shared copy, nothing re-downloaded | Unit |
+| C8 | (2026-12-04, engine) Two users hold the same MST with different GDT logins | engine uses only the password stored for the same login, never another login's | Unit (engine) |
 
 ## Mailbox connections (screen 08, 2026-11-12)
 

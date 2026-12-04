@@ -84,7 +84,7 @@ public class CompanyService {
 
     public CompanyItem changePassword(String mst, CompanyPasswordRequest req) {
         String ownerId = guard.ownerId();
-        CompanyRow row = guard.requireCompany(mst);
+        CompanyRow row = guard.requireOwnRow(mst);
         String newUsername = blankToNull(req.gdtUsername());
         String username = Optional.ofNullable(newUsername)
                 .or(() -> Optional.ofNullable(blankToNull(row.gdtUserId())))
@@ -106,7 +106,7 @@ public class CompanyService {
 
     public CompanyItem patch(String mst, CompanyPatchRequest req) {
         String ownerId = guard.ownerId();
-        CompanyRow row = guard.requireCompany(mst);
+        CompanyRow row = guard.requireOwnRow(mst);
         if (req.label() != null) {
             companies.updateLabel(ownerId, row.mst(), blankToNull(req.label()), guard.userId());
         }
@@ -122,7 +122,7 @@ public class CompanyService {
      * the backend never writes engine tables.
      */
     public void delete(String mst) {
-        CompanyRow row = guard.requireCompany(mst);
+        CompanyRow row = guard.requireOwnRow(mst);
         companies.softDelete(guard.ownerId(), row.mst(), guard.userId());
     }
 

@@ -49,17 +49,34 @@ public class CompanyAccessGuard {
         return userId == null ? "SYSTEM" : userId;
     }
 
-    /** The user's active connection for {@code mst}; {@code WBE3001} malformed, {@code WBE3002} not managed. */
-    public CompanyRow requireCompany(String mst) {
+    /**
+     * The user's own row for {@code mst}, verified or not — only for managing the row itself (enter the password,
+     * label, delete). {@code WBE3001} malformed, {@code WBE3002} not managed. Never use it to read the MST's data.
+     */
+    public CompanyRow requireOwnRow(String mst) {
         String taxId = WeInvoiceIds.requireTaxId(mst);
         return companies.find(ownerId(), taxId)
                 .filter(c -> !c.deleted())
                 .orElseThrow(() -> new BusinessException("WBE3002", taxId));
     }
 
-    /** Active tax codes of the user (may be empty). */
+    /**
+     * The user's connection for {@code mst} whose GDT login was verified — the gate for every read or action on the
+     * MST's data. {@code WBE3002} not managed; {@code WBE3049} added without a password (upload "Thêm MST … và nhập")
+     * and never logged in. A partner holding one invoice of the company must not see its whole register
+     * (docs/bugs/weinvoice-unverified-tax-code-access-fix-2026-12-04.md).
+     */
+    public CompanyRow requireCompany(String mst) {
+        CompanyRow row = requireOwnRow(mst);
+        if (!row.verified()) {
+            throw new BusinessException("WBE3049", row.mst());
+        }
+        return row;
+    }
+
+    /** Verified tax codes of the user (may be empty) — the MSTs whose data the user may read. */
     public List<String> ownedMsts() {
-        return companies.activeMsts(ownerId());
+        return companies.verifiedMsts(ownerId());
     }
 
     /**
@@ -75,7 +92,8 @@ public class CompanyAccessGuard {
                           FROM {eng}.invoices i
                          WHERE i.id = :id
                            AND EXISTS (SELECT 1 FROM {app}.winv_cmpn_infm c
-                                        WHERE c.owner_id = :ownerId AND c.cmpn_mst = i.company_mst AND c.del_yn = 'N')
+                                        WHERE c.owner_id = :ownerId AND c.cmpn_mst = i.company_mst AND c.del_yn = 'N'
+                                          AND c.conn_stts IN ('CONNECTED', 'ERROR', 'EXPIRED'))
                         """),
                 new MapSqlParameterSource("id", invoiceId).addValue("ownerId", ownerId()),
                 (rs, n) -> new InvoiceRef(
@@ -99,7 +117,8 @@ public class CompanyAccessGuard {
                         SELECT i.id FROM {eng}.invoices i
                          WHERE i.id IN (:ids)
                            AND EXISTS (SELECT 1 FROM {app}.winv_cmpn_infm c
-                                        WHERE c.owner_id = :ownerId AND c.cmpn_mst = i.company_mst AND c.del_yn = 'N')
+                                        WHERE c.owner_id = :ownerId AND c.cmpn_mst = i.company_mst AND c.del_yn = 'N'
+                                          AND c.conn_stts IN ('CONNECTED', 'ERROR', 'EXPIRED'))
                         """),
                 new MapSqlParameterSource("ids", ids).addValue("ownerId", ownerId()), Long.class);
     }

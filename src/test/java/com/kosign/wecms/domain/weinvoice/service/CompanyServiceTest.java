@@ -163,7 +163,7 @@ class CompanyServiceTest {
 
     @Test
     void passwordChangeLogsInWithTheStoredUsernameThenSaves() {
-        when(guard.requireCompany("1201496252")).thenReturn(row("1201496252", "1201496252-U002", false));
+        when(guard.requireOwnRow("1201496252")).thenReturn(row("1201496252", "1201496252-U002", false));
         when(companies.find(OWNER, "1201496252")).thenReturn(Optional.of(row("1201496252", "1201496252-U002", false)));
         when(scraping.loginTest("1201496252", "1201496252-U002", "New#2")).thenReturn(OK);
 
@@ -175,11 +175,28 @@ class CompanyServiceTest {
 
     @Test
     void rejectedPasswordChangeKeepsTheOldPassword() {
-        when(guard.requireCompany("1201496252")).thenReturn(row("1201496252", "1201496252", false));
+        when(guard.requireOwnRow("1201496252")).thenReturn(row("1201496252", "1201496252", false));
         when(scraping.loginTest(any(), any(), any())).thenReturn(new LoginResult(Outcome.REJECTED, "sai mật khẩu"));
         assertThatThrownBy(() -> service.changePassword("1201496252", new CompanyPasswordRequest("bad", null)))
                 .isInstanceOf(BusinessException.class).hasMessage("WBE3027");
         verify(companies, never()).updatePassword(any(), any(), any(), any(), any());
+    }
+
+    /**
+     * A row added from an upload (NEED_PASSWORD) is upgraded by entering the password, so the password change must
+     * only need the user's own row — not the data access it is about to grant.
+     */
+    @Test
+    void passwordCanBeEnteredForARowAddedWithoutPassword() {
+        CompanyRow pending = new CompanyRow(OWNER, "1201496252", null, null, "1201496252", false, "NEED_PASSWORD",
+                null, null, false, false, null, null);
+        when(guard.requireOwnRow("1201496252")).thenReturn(pending);
+        when(companies.find(OWNER, "1201496252")).thenReturn(Optional.of(row("1201496252", "1201496252", false)));
+        when(scraping.loginTest("1201496252", "1201496252", "Ok#1")).thenReturn(OK);
+
+        assertThat(service.changePassword("1201496252", new CompanyPasswordRequest("Ok#1", null)).status())
+                .isEqualTo("connected");
+        verify(guard, never()).requireCompany(any());
     }
 
     @Test

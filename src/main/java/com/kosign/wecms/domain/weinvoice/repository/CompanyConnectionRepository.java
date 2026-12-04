@@ -17,6 +17,14 @@ import java.util.Optional;
 @Repository
 public class CompanyConnectionRepository {
 
+    /**
+     * Statuses of a row whose GDT login succeeded at least once: CONNECTED (now), ERROR / EXPIRED (the engine
+     * marks only a CONNECTED row). PENDING / NEED_PASSWORD (added from an upload, no password) never logged in.
+     * Only a verified row gives access to the MST's data — docs/bugs/weinvoice-unverified-tax-code-access-fix-2026-12-04.md.
+     */
+    public static final String VERIFIED_SQL = "c.conn_stts IN ('CONNECTED', 'ERROR', 'EXPIRED')";
+    private static final java.util.Set<String> VERIFIED = java.util.Set.of("CONNECTED", "ERROR", "EXPIRED");
+
     private static final String SELECT = """
             SELECT c.owner_id, c.cmpn_mst,
                    COALESCE(NULLIF(c.cmpn_nm, ''), ec.name, pt.name) AS cmpn_nm,
@@ -68,6 +76,14 @@ public class CompanyConnectionRepository {
     public List<String> activeMsts(String ownerId) {
         return db.jdbc().queryForList(
                 db.sql("SELECT cmpn_mst FROM {app}.winv_cmpn_infm WHERE owner_id = :ownerId AND del_yn = 'N'"),
+                new MapSqlParameterSource("ownerId", ownerId), String.class);
+    }
+
+    /** Tax codes of the user whose GDT login was verified ({@link #VERIFIED_SQL}). */
+    public List<String> verifiedMsts(String ownerId) {
+        return db.jdbc().queryForList(
+                db.sql("SELECT c.cmpn_mst FROM {app}.winv_cmpn_infm c WHERE c.owner_id = :ownerId AND c.del_yn = 'N' AND "
+                        + VERIFIED_SQL),
                 new MapSqlParameterSource("ownerId", ownerId), String.class);
     }
 
@@ -168,5 +184,10 @@ public class CompanyConnectionRepository {
             boolean deleted,
             String createdAt,
             String lastSyncAt) {
+
+        /** GDT login succeeded at least once ({@link #VERIFIED_SQL}). */
+        public boolean verified() {
+            return status != null && VERIFIED.contains(status);
+        }
     }
 }

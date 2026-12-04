@@ -150,6 +150,18 @@ class MailboxServiceTest {
                 "Mail#1", null, List.of("INBOX")));
     }
 
+    /** docs/bugs/weinvoice-unverified-tax-code-access-fix-2026-12-04.md — no mailbox for an MST never logged in. */
+    @Test
+    void mailboxForAnUnverifiedTaxCodeIsRefused() {
+        when(companies.find(OWNER, "1201496252")).thenReturn(Optional.of(new CompanyRow(OWNER, "1201496252", null,
+                null, "1201496252", false, "NEED_PASSWORD", null, null, false, false, null, null)));
+        MailboxSaveRequest req = new MailboxSaveRequest("GMAIL", "a@gmail.com", "abcdefghijklmnop", null, null, null,
+                null, null, "ONE", "1201496252");
+        assertThatThrownBy(() -> service.create(req))
+                .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getCode()).isEqualTo("WBE3049"));
+        verifyNoInteractions(scraping);
+    }
+
     @Test
     void companyMustBeOneOfTheOwnersTaxCodes() {
         when(companies.find(OWNER, "0318793907")).thenReturn(Optional.empty());
