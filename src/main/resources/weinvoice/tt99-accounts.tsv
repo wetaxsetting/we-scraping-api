@@ -1,0 +1,235 @@
+# TT99/2025/TT-BTC standard chart (233 accounts) — source: UI Spec v1.2 prototype lib/accounts/tt99.ts (PO, 23/11/2026).
+# columns: acnt_cd<TAB>bal_type_cd<TAB>name_vi<TAB>name_en<TAB>name_ko — parent = longest existing prefix
+111	D	Tiền mặt	Cash in hand	현금
+112	D	Tiền gửi không kỳ hạn	Demand Deposits (Cash at Bank – non-term)	요구불예금
+1121	D	Tiền gửi không kỳ hạn VND	Demand Deposits (Cash at Bank – non-term) VND	요구불예금(VND)
+1122	D	Tiền gửi không kỳ hạn FCY	Demand Deposits (Cash at Bank – non-term) FCY	요구불예금(외화)
+113	D	Tiền đang chuyển	Cash in transit	운송 중 현금
+121	D	Chứng khoán kinh doanh	Trading securities	단기매매증권
+128	D	Đầu tư nắm giữ đến ngày đáo hạn	Held to maturity investment	만기보유투자
+1281	D	Tiền gửi có kỳ hạn	Term deposits	정기예금
+12811	D	Tiền gửi có kỳ hạn (<=3 tháng)	Term deposits (<=3 months)	정기예금(3개월 이하)
+12812	D	Tiền gửi có kỳ hạn (>3 tháng)	Term deposits (>3 months)	정기예금(3개월 초과)
+1282	D	Trái phiếu	Bond	채권
+1283	D	Cho vay	Lending loans	대여금
+1288	D	Các khoản đầu tư khác nắm giữ đến ngày đáo hạn	Other held to maturity investments	기타 만기보유투자
+131	B	Phải thu của khách hàng	Receivables from customers	외상매출금
+1311	B	Phải thu của khách hàng	Receivables from customers	외상매출금
+1313	B	Phải thu ứng trước của khách hàng	Receivables from customers	선수금(고객)
+133	D	Thuế GTGT được khấu trừ	VAT receivable	부가세대급금
+1331	D	Thuế GTGT được khấu trừ của hàng hóa, dịch vụ	VAT receivable - goods and services	부가세대급금(상품·서비스)
+1332	D	Thuế GTGT được khấu trừ của TSCĐ	VAT receivable - fixed assets	부가세대급금(유형자산)
+136	D	Phải thu nội bộ	Internal receivables	내부 미수금
+1361	D	Vốn kinh doanh ở các đơn vị trực thuộc	Investment in equity of subsidiaries	종속단위 영업자본
+1362	D	Phải thu nội bộ về chênh lệch tỷ giá	Internal receivables on foreign exchange differences	내부 미수금(환율차이)
+1363	D	Phải thu nội bộ về chi phí đi vay đủ điều kiện được vốn hóa	Internal receivables on borrowing expenses eligible to be capitalised	내부 미수금(자본화 차입원가)
+1368	D	Phải thu nội bộ khác	Other internal receivables	기타 내부 미수금
+138	B	Phải thu khác	Other receivable	기타 미수금
+1381	B	Tài sản thiếu chờ xử lý	Shortage of assets awaiting resolution	처리 대기 자산 부족분
+1383	D	Thuế TTĐB của hàng nhập khẩu	Excise Tax on Imported Goods	수입품 특별소비세
+1388	B	Phải thu khác	Other receivable	기타 미수금
+13881	B	Phải thu khác	Other receivable	기타 미수금
+13882	B	Phải thu khác - Phân bổ doanh thu đã thực hiện	Other receivable - Allocation revenue	기타 미수금 - 실현 매출 배분
+13883	B	Phải thu khác - Phân bổ thuế VAT không được khấu trừ	Other receivable - VAT input awaiting claim	기타 미수금 - 불공제 VAT 배분
+141	D	Tạm ứng	Advances	가지급금
+151	D	Hàng mua đang đi đường	Goods in transit	미착품
+152	D	Nguyên liệu, vật liệu	Raw materials	원재료
+153	D	Công cụ, dụng cụ	Tools and equipments	공구·기구
+154	D	Chi phí sản xuất, kinh doanh dở dang	Work in progress	재공품(미완성 제조원가)
+155	D	Sản phẩm	Product	제품
+156	D	Hàng hóa	Goods	상품
+157	D	Hàng gửi đi bán	Goods on consignment	적송품
+158	D	Nguyên liệu, vật tư tại kho bảo thuế	Materials and Supplies in Bonded Warehouses	보세창고 원재료·저장품
+171	B	Giao dịch mua bán lại trái phiếu chính phủ	Treasury bonds purchased for resale	국채 환매조건부 거래
+211	D	Tài sản cố định hữu hình	Tangible fixed assets	유형자산
+2111	D	Nhà cửa, vật kiến trúc	House, building	건물·구축물
+2112	D	Máy móc, thiết bị	Machinery, equipments	기계장치
+2113	D	Phương tiện vận tải, truyền dẫn	Means of transport, conveyance equipment	차량운반구·전송설비
+2114	D	Thiết bị, dụng cụ quản lý	Managerial equipment and instruments	비품·관리용 기구
+2115	D	Cây lâu năm, súc vật làm việc và cho sản phẩm	Plants and livestocks	다년생 식물·사역 가축
+2118	D	TSCĐ khác	Other tangible fixed assets	기타 유형자산
+212	D	Tài sản cố định thuê tài chính	Financial leasing fixed assets	금융리스 자산
+213	D	Tài sản cố định vô hình	Intangible fixed assets	무형자산
+2131	D	Quyền sử dụng đất	Right of land use	토지사용권
+2132	D	Quyền phát hành	Publishing rights	발행권
+2133	D	Bản quyền, bằng sáng chế	Copyright, patents	저작권·특허권
+2134	D	Nhãn hiệu, tên thương mại	Product labels and trade marks	상표권·상호
+2135	D	Chương trình phần mềm	Computer software	소프트웨어
+2136	D	Giấy phép và giấy phép nhượng quyền	License and Concession Agreement	라이선스·프랜차이즈권
+2138	D	TSCĐ vô hình khác	Other intangible fixed assets	기타 무형자산
+214	C	Hao mòn tài sản cố định	Accumulated depreciation - fixed assets	감가상각누계액
+2141	C	Hao mòn TSCĐ hữu hình	Accumulated depreciation - tangible fixed assets	유형자산 감가상각누계액
+2142	C	Hao mòn TSCĐ thuê tài chính	Accumulated depreciation - financial leasing fixed assets	금융리스자산 감가상각누계액
+2143	C	Hao mòn TSCĐ vô hình	Accumulated depreciation - intangible fixed assets	무형자산 상각누계액
+2147	C	Hao mòn bất động sản đầu tư	Accumulated depreciation - investment property	투자부동산 감가상각누계액
+215	D	Tài sản sinh học	Biological Assets	생물자산
+2151	D	Súc vật nuôi cho sản phẩm định kỳ	Breeding Animals – Recurring Production	정기 생산용 가축
+21511	D	Súc vật nuôi cho sản phẩm định kỳ chưa đạt đến giai đoạn trưởng thành	Immature Breeding Animals – Recurring Production	정기 생산용 가축(미성숙)
+21512	D	Súc vật nuôi cho sản phẩm định kỳ đạt đến giai đoạn trưởng thành	Mature Breeding Animals – Recurring Production	정기 생산용 가축(성숙)
+215121	D	Nguyên giá	Original Cost	취득원가
+215122	C	Giá trị khấu hao lũy kế	Accumulated Depreciation	감가상각누계액
+2152	D	Súc vật nuôi lấy sản phẩm một lần	Breeding Animals – One-off Production	일회 생산용 가축
+2153	D	Cây trồng theo mùa vụ hoặc lấy sản phẩm một lần	Seasonal Crops or One-off Harvest Plants	계절 작물·일회 수확 작물
+217	D	Bất động sản đầu tư	Investmet property	투자부동산
+221	D	Đầu tư vào công ty con	Equity investments in subsidiaries	종속회사 투자
+222	D	Đầu tư vào công ty liên doanh, liên kết	Investments in joint ventures and associates	합작·관계회사 투자
+228	D	Đầu tư khác	Other investments	기타 투자
+2281	D	Đầu tư góp vốn vào đơn vị khác	Equity investments in other entities	타 법인 출자
+2288	D	Đầu tư khác	Other investments	기타 투자
+229	C	Dự phòng tổn thất tài sản	Provisions for impairment of assets	자산손상충당금
+2291	C	Dự phòng giảm giá chứng khoán kinh doanh	Provision for diminution in the value of trading securities	단기매매증권 평가충당금
+2292	C	Dự phòng tổn thất đầu tư vào đơn vị khác	Provisions for impairment of investments in other entities	타 법인 투자손상충당금
+2293	C	Dự phòng phải thu khó đòi	Provisions for doubtful debts	대손충당금
+2294	C	Dự phòng giảm giá hàng tồn kho	Provisions for inventories	재고자산 평가충당금
+2295	C	Dự phòng tổn thất tài sản sinh học	Provision for Biological Asset Impairment	생물자산 손상충당금
+241	D	Xây dựng cơ bản dở dang	Construction in process	건설중인 자산
+2411	D	Mua sắm TSCĐ	Fixed assets purchases	유형자산 구입
+2412	D	Xây dựng cơ bản	Construction in process	건설공사
+2413	D	Sửa chữa, bảo dưỡng định kỳ TSCĐ	Regular Maintenance and Repair of Fixed Assets	유형자산 정기 수선·유지
+2414	D	Nâng cấp, cải tạo TSCĐ	Upgrade and Renovate Fixed Assets	유형자산 개량·개보수
+242	D	Chi phí chờ phân bổ	Accrued Expenses	선급비용(배분 대기)
+2421	D	Chi phí chờ phân bổ_CCDC	Allocation Expenses_Tools	선급비용_공구·기구
+24211	D	Chi phí chờ phân bổ_CCDC [Ngắn hạn]	Allocation Expenses_Tools [Short term]	선급비용_공구·기구(단기)
+24212	D	Chi phí chờ phân bổ_CCDC [Dài hạn]	Allocation Expenses_Tools [Long term]	선급비용_공구·기구(장기)
+2422	D	Chi phí chờ phân bổ_khác	Allocation Expenses_Others	선급비용_기타
+24221	D	Chi phí chờ phân bổ_khác [Ngắn hạn]	Allocation Expenses_Others [Short term]	선급비용_기타(단기)
+24222	D	Chi phí chờ phân bổ_khác [Dài hạn]	Allocation Expenses_Others [Long term]	선급비용_기타(장기)
+243	D	Tài sản thuế thu nhập hoãn lại	Deferred income tax assets	이연법인세자산
+244	D	Ký quỹ, ký cược	Deposits and Pledges	보증금·담보금
+331	B	Phải trả cho người bán	Payable to suppliers	외상매입금
+3311	B	Phải trả cho người bán trong nước	Payable to suppliers domestic	외상매입금(국내)
+3312	B	Phải trả cho người bán nước ngoài	Payable to suppliers oversea	외상매입금(해외)
+332	C	Phải trả cổ tức, lợi nhuận	Dividends and Profits Payable	미지급배당금·이익
+333	B	Thuế và các khoản phải nộp Nhà nước	Taxes and payable to state budget	제세공과금(미지급)
+3331	B	Thuế giá trị gia tăng phải nộp	Value Added Tax payables	부가가치세 예수금
+33311	B	Thuế GTGT đầu ra	VAT output	매출 부가세
+33312	B	Thuế GTGT hàng nhập khẩu	VAT for imported goods	수입 부가세
+3332	B	Thuế tiêu thụ đặc biệt	Special consumption tax	특별소비세
+3333	B	Thuế xuất, nhập khẩu	Import & export duties	수출입 관세
+3334	B	Thuế thu nhập doanh nghiệp	Company income tax	법인세
+3335	B	Thuế thu nhập cá nhân	Personal income tax	개인소득세
+3336	B	Thuế tài nguyên	Natural resource tax	자원세
+3337	B	Thuế nhà đất, tiền thuê đất	Land & housing tax, land rental charges	토지·주택세, 토지임차료
+3338	B	Thuế bảo vệ môi trường và các loại thuế khác	Environment protection tax and other taxes	환경보호세 및 기타 세금
+33381	B	Thuế bảo vệ môi trường	Environment protection tax	환경보호세
+33382	B	Các loại thuế khác	Other taxes	기타 세금
+33383	B	Thuế nhà thầu nước ngoài	Foreign contractor tax_withholding tax	외국계약자세(원천세)
+3339	B	Phí, lệ phí và các khoản phải nộp khác	Fee & charge & other payables	수수료·부담금 및 기타 납부금
+334	C	Phải trả người lao động	Payable to employees	미지급 급여
+3341	C	Phải trả người lao động	Payable to employees	미지급 급여
+3342	C	Phải trả người lao động khác	Payable to employees other	기타 근로자 미지급금
+335	C	Chi phí phải trả	Payable expenses	미지급비용
+336	C	Phải trả nội bộ	Internal payables	내부 미지급금
+3361	C	Phải trả nội bộ về vốn kinh doanh	Internal payables for operating capital received	내부 미지급금(영업자본)
+3362	C	Phải trả nội bộ về chênh lệch tỷ giá	Internal payables for foreign exchange differences	내부 미지급금(환율차이)
+3363	C	Phải trả nội bộ về chi phí đi vay đủ điều kiện được vốn hóa	Internal payables for borrowing expenses eligible to be capitalized	내부 미지급금(자본화 차입원가)
+3368	C	Phải trả nội bộ khác	Other Internal payables	기타 내부 미지급금
+337	B	Thanh toán theo tiến độ hợp đồng xây dựng	Construction contract progress payment due to customers	건설계약 진행 청구액
+338	B	Phải trả, phải nộp khác	Other payable	기타 미지급금
+3381	B	Tài sản thừa chờ giải quyết	Surplus assets awaiting for resolution	처리 대기 자산 초과분
+3382	B	Kinh phí công đoàn	Trade Union fees	노동조합비
+3383	B	Bảo hiểm xã hội	Social insurance	사회보험
+3384	B	Bảo hiểm y tế	Health insurance	건강보험
+3386	B	Bảo hiểm thất nghiệp	Unemployment insurance	실업보험
+3387	B	Doanh thu chờ phân bổ	Deferred Revenue	선수수익(배분 대기)
+3388	B	Phải trả, phải nộp khác	Other payable	기타 미지급금
+3389	B	Phải trả, phải nộp khác	Other payable	기타 미지급금
+341	C	Vay và nợ thuê tài chính	Borrowings and financial lease liabilities	차입금 및 금융리스부채
+3411	C	Các khoản đi vay	Borrowing	차입금
+34111	C	Các khoản đi vay ngắn hạn	Borrowing short term	단기차입금
+3412	C	Nợ thuê tài chính	Financial lease liabilities	금융리스부채
+34121	C	Nợ thuê tài chính [ngắn hạn]	Financial lease liabilities [Short term]	금융리스부채(단기)
+343	C	Trái phiếu phát hành	Issued bond	발행 사채
+3431	C	Trái phiếu thường	Ordinary bonds	일반 사채
+3432	C	Trái phiếu chuyển đổi	Convertible bonds	전환사채
+344	C	Nhận ký quỹ, ký cược	Collaterals, deposits received	수입보증금·담보금
+347	C	Thuế thu nhập hoãn lại phải trả	Deferred income tax	이연법인세부채
+352	C	Dự phòng phải trả	Provisions for payables	충당부채
+3521	C	Dự phòng bảo hành sản phẩm, hàng hóa	Product warranty provisions	제품·상품 보증 충당부채
+3522	C	Dự phòng bảo hành công trình xây dựng	Construction warranty provisions	건설공사 보증 충당부채
+3523	C	Dự phòng tái cơ cấu doanh nghiệp	Enterprise restructuring provisions	구조조정 충당부채
+3524	C	Dự phòng phải trả khác	Other provisions	기타 충당부채
+353	C	Quỹ khen thưởng, phúc lợi	Bonus & welfare funds	상여·복리후생 기금
+3531	C	Quỹ khen thưởng	Bonus fund	상여 기금
+3532	C	Quỹ phúc lợi	Welfare fund	복리후생 기금
+3533	C	Quỹ phúc lợi đã hình thành TSCĐ	Welfare fund used to acquire fixed assets	유형자산화된 복리후생 기금
+3534	C	Quỹ thưởng ban quản lý điều hành công ty	Management bonus fund	경영진 상여 기금
+356	C	Quỹ phát triển khoa học và công nghệ	Science and technology development fund	과학기술개발기금
+3561	C	Quỹ phát triển khoa học và công nghệ	Science and technology development fund	과학기술개발기금
+3562	C	Quỹ phát triển khoa học và công nghệ đã hình thành TSCĐ	Science and technology development fund used for fixed asset acquisition	유형자산화된 과학기술개발기금
+357	C	Quỹ bình ổn giá	Price stabilisation fund	가격안정기금
+411	C	Vốn đầu tư của chủ sở hữu	Contributed legal capital	소유주 투자자본
+4111	C	Vốn góp của chủ sở hữu	Contributed capital	출자금
+41111	C	Cổ phiếu phổ thông có quyền biểu quyết	Ordinary shares with voting rights	의결권 있는 보통주
+41112	C	Cổ phiếu ưu đãi	Preferred shares	우선주
+41113	C	Vốn góp của chủ sở hữu	Contributed capital	출자금
+4112	C	Thặng dư vốn	Capital Surplus	자본잉여금
+4113	C	Quyền chọn chuyển đổi trái phiếu	Conversion options on convertible bonds	전환사채 전환권
+4118	C	Vốn khác	Other capital	기타 자본
+412	B	Chênh lệch đánh giá lại tài sản	Differences upon asset revaluation	자산재평가차액
+413	B	Chênh lệch tỷ giá hối đoái	Foreign exchange differences	외환차이
+414	C	Quỹ đầu tư phát triển	Investment & development funds	투자개발기금
+418	C	Các quỹ khác thuộc vốn chủ sở hữu	Other funds	기타 자본 기금
+419	D	Cổ phiếu mua lại của chính mình	Treasury Stock	자기주식
+421	B	Lợi nhuận sau thuế chưa phân phối	Undistributed earnings	미처분이익잉여금
+4211	B	Lợi nhuận sau thuế chưa phân phối lũy kế đến cuối năm trước	Previous year undistributed earnings	전기말 누적 미처분이익잉여금
+4212	B	Lợi nhuận sau thuế chưa phân phối năm nay	This year undistributed earnings	당기 미처분이익잉여금
+511	B	Doanh thu bán hàng và cung cấp dịch vụ	Revenue from sales of goods and provision of services	매출(상품·서비스)
+5111	B	Doanh thu bán hàng	Goods sale	상품 매출
+5112	B	Doanh thu bán các thành phẩm	Revenue from sales of finished goods	제품 매출
+5113	B	Doanh thu cung cấp dịch vụ	Revenue from provision of services	용역(서비스) 매출
+5114	B	Doanh thu trợ cấp, trợ giá	Revenue from sales of Subsidies	보조금 수익
+5117	B	Doanh thu kinh doanh bất động sản đầu tư	Revenue from sales of Investment property	투자부동산 매출
+5118	B	Doanh thu khác	Other revenues	기타 매출
+515	B	Doanh thu hoạt động tài chính	Revenue from financial operations	금융수익
+521	B	Các khoản giảm trừ doanh thu	Revenue deductions	매출차감
+5211	B	Chiết khấu thương mại	Sales discount	매출할인(상업할인)
+5212	B	Hàng bán bị trả lại	Sales returns	매출환입
+5213	B	Giảm giá hàng bán	Devaluation of sales price	매출에누리
+621	B	Chi phí nguyên liệu, vật liệu trực tiếp	Direct raw materials expense	직접재료비
+622	B	Chi phí nhân công trực tiếp	Direct labor expense	직접노무비
+623	B	Chi phí sử dụng máy thi công	Machinery expense	건설기계 사용비
+6231	B	Chi phí nhân công	Labour expense	노무비
+6232	B	Chi phí vật liệu	Material expense	재료비
+6233	B	Chi phí dụng cụ sản xuất	Production tool expense	생산 공구비
+6234	B	Chi phí khấu hao máy thi công	Machinery expense	건설기계 감가상각비
+6237	B	Chi phí dịch vụ mua ngoài	Outsource expense	외주 용역비
+6238	B	Chi phí bằng tiền khác	Other Cost in cash	기타 현금 비용
+627	B	Chi phí sản xuất chung	General operation expense	제조간접비
+6271	B	Chi phí nhân viên phân xưởng	Factory worker expense	공장 인건비
+6272	B	Chi phí vật liệu	Material expense	재료비
+6273	B	Chi phí dụng cụ sản xuất	Production tool expense	생산 공구비
+6274	B	Chi phí khấu hao TSCĐ	Fixed asset depreciation	유형자산 감가상각비
+6275	B	Thuế, phí, lệ phí	Tax, free, charge	세금·수수료·부담금
+6277	B	Chi phí dịch vụ mua ngoài	Outsource expense	외주 용역비
+6278	B	Chi phí bằng tiền khác	Other Cost in cash	기타 현금 비용
+632	B	Giá vốn hàng bán	Cost of goods sold	매출원가
+6321	B	Giá vốn hàng bán các hàng hóa	Cost of goods sold	상품 매출원가
+6322	B	Giá vốn hàng bán các thành phẩm	Cost of goods sold	제품 매출원가
+6328	B	Giá vốn hàng bán khác	Cost of goods sold	기타 매출원가
+635	B	Chi phí tài chính	Financial activities expenses	금융비용
+641	B	Chi phí bán hàng	Selling expenses	판매비
+6411	B	Chi phí nhân viên	Labor expense	인건비
+6412	B	Chi phí vật liệu, bao bì	Material, packing expense	재료·포장비
+6413	B	Chi phí dụng cụ, đồ dùng	Tools and equipments expense	공구·비품비
+6414	B	Chi phí khấu hao TSCĐ	Fixed asset depreciation	유형자산 감가상각비
+6415	B	Thuế, phí, lệ phí	Taxes, Fees and Charges	세금·수수료·부담금
+6417	B	Chi phí dịch vụ mua ngoài	Outsource expense	외주 용역비
+6418	B	Chi phí bằng tiền khác	Other Cost in cash	기타 현금 비용
+642	B	Chi phí quản lý doanh nghiệp	General & administration expenses	일반관리비
+6421	B	Chi phí nhân viên quản lý	Employees expense	관리직 인건비
+6422	B	Chi phí vật liệu quản lý	Tools expense	관리용 재료비
+6423	B	Chi phí đồ dùng văn phòng	Stationery expense	사무용품비
+6424	B	Chi phí khấu hao TSCĐ	Fixed asset depreciation	유형자산 감가상각비
+6425	B	Thuế, phí và lệ phí	Taxes, fees, charges	세금·수수료·부담금
+6426	B	Chi phí dự phòng	Provision expense	충당금 전입액
+6427	B	Chi phí dịch vụ mua ngoài	Outsource expense	외주 용역비
+6428	B	Chi phí bằng tiền khác	Other Cost in cash	기타 현금 비용
+711	B	Thu nhập khác	Other income	기타수익
+811	B	Chi phí khác	Other expenses	기타비용
+821	B	Chi phí thuế thu nhập doanh nghiệp	Business Income tax charge	법인세비용
+8211	B	Chi phí thuế TNDN hiện hành	Current business income tax charge	당기 법인세비용
+82111	B	Chi phí thuế thu nhập doanh nghiệp hiện hành theo quy định của Luật thuế thu nhập doanh nghiệp	Current Corporate Income Tax Expense (as prescribed by the Law on Corporate Income Tax)	당기 법인세비용(법인세법 기준)
+82112	B	Chi phí thuế thu nhập doanh nghiệp bổ sung theo quy định thuế tối thiểu toàn cầu	Additional Corporate Income Tax Expense in Accordance with Global Minimum Tax Regulations	추가 법인세비용(글로벌 최저한세)
+8212	B	Chi phí thuế TNDN hoãn lại	Deferred business income tax charge	이연법인세비용
+911	B	Xác định kết quả kinh doanh	Evaluation of business results	손익 결정(영업성과 확정)
