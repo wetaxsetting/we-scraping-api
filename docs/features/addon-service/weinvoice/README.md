@@ -62,7 +62,6 @@ PostgreSQL — WeInvoice database (= engine database)        PostgreSQL — WeCM
 | `WECMS_WEINVOICE_PARTNER_API_KEYS` | Comma-separated keys accepted from WeCMS; empty = Partner API closed |
 | `WECMS_WEINVOICE_MAIL_DOMAIN` | Domain of the per-MST receiving address `hd-<mst>@<domain>` |
 | `WECMS_WEINVOICE_MAX_COMPANIES` | Tax codes per user account (prototype: 5) |
-| `WECMS_WEINVOICE_TEST_DATA_ENABLED` | Enables `POST /test-data/load` (dev / SIT) |
 | `WECMS_WEINVOICE_MS_CLIENT_ID` / `_MS_CLIENT_SECRET` | **Optional** (2026-11-12). Azure app registration (multi-tenant, delegated `IMAP.AccessAsUser.All`) for the Microsoft mailbox sign-in; the engine needs the same values as `WEINVOICE_MS_CLIENT_ID` / `_SECRET`. Blank = Microsoft card disabled (`WBE3032`), startup unaffected |
 | `WECMS_WEINVOICE_MS_REDIRECT_URI` | **Optional.** `<api base>/api/v1/weinvoice/mailboxes/microsoft/callback`, registered on the app |
 | `WECMS_WEINVOICE_WEB_BASE_URL` | **Optional.** Public URL of the WeInvoice web app; the Microsoft callback redirects to `<it>/sources/mailbox` |
@@ -88,7 +87,7 @@ The backend inserts rows with `rqst_stts = 'QUEUED'`. The engine worker (we-scra
 | `FETCH_XML` | `{invoice_ids}` | Download those invoices' XML now (skips invoices with XML and `summary_only` ones); result `{requested, xml, failed, already, summary_only, not_found}` |
 | `FETCH_PDF` | `{invoice_ids, lookup_code?, lookup_url?, company_code?}` | Run the provider adapter now (steps `open · submit · download · done`); the code / link from the request, else `winv_lkup_cd`, overrides the XML guesses; result `{pdf: saved \| exists, source_id}`; failure = the adapter's message |
 | `IMPORT` | `{upload_id[, file_nos, company_mst]}` or `{invoice_id, file_id}` | Parse the stored files (XML, ZIP, PDF; engine reads them under `WEINVOICE_STORAGE_ROOT` = `WECMS_WEINVOICE_STORAGE_ROOT`), apply the dedupe rules (UI Spec 3.2), write `rslt_*` of `winv_upld_file`; a record created from an upload has origin `upload` |
-| `TEST_DATA` | `{}` | Load the acceptance TestData folder (`XML/`, `PDF/`, `ma_tra_cuu.csv`; engine `WEINVOICE_TEST_DATA_DIR`); result = the prototype report (`folder, xml_total, created, merged, duplicate, errors[], new_tax_ids[], codes_applied, codes_unmatched[], pdf_attached, pdf_unmatched[]`) |
+| `TEST_DATA` | — | **Removed 2026-12-07** ([record](../../../issues/weinvoice-test-data-loader-removal-2026-12-07.md)); the API no longer queues it, the engine no longer handles it |
 | `MAIL_SCAN` | `{mailbox_id}` | Since 2026-11-12 ([record](weinvoice-mailbox-connections-2026-11-12.md)). Scan one `winv_mlbx_infm` mailbox now (decrypt `secret_enc`, IMAP read-only per folder of `fldr_list`, mail ingest restricted to the mailbox's MSTs: `cmpn_mst`, or every active MST of the owner for `ALL`); write `last_scan_dtm` / `last_scan_cnt`; login refused → `conn_stts = ERROR` + `conn_msg`, Microsoft `invalid_grant` → `EXPIRED`. Requires the manual script [`add-mail-scan-request-type-2026-11-12.sql`](../../../sql/2026/add-mail-scan-request-type-2026-11-12.sql) (CHECK constraint) |
 
 GDT password format: `"v1:" + base64(iv[12] ‖ ciphertext ‖ tag[16])`, AES-256-GCM, key = base64-decoded

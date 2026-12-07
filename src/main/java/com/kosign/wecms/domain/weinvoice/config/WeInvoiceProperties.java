@@ -60,9 +60,6 @@ public record WeInvoiceProperties(
          */
         Integer maxCompanies,
 
-        /** Enables {@code POST /test-data/load} (acceptance data set, dev / SIT only). */
-        Boolean testDataEnabled,
-
         /**
          * The scraping engine's internal API (we-scraping {@code web/internal_api.py}): used to verify a
          * GDT account (captcha + login) before a tax code is saved. Blank = connections cannot be added.
@@ -89,7 +86,6 @@ public record WeInvoiceProperties(
         // Boolean, not boolean: the .env templates are keys-only, and a blank value binds to null,
         // which a primitive rejects at startup. Blank = off.
         enabled = Boolean.TRUE.equals(enabled);
-        testDataEnabled = Boolean.TRUE.equals(testDataEnabled);
         if (scraping == null) {
             scraping = new Scraping(null, null);
         }

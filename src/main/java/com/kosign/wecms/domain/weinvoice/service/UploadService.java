@@ -5,7 +5,6 @@ import com.kosign.wecms.domain.weinvoice.common.CompanyAccessGuard;
 import com.kosign.wecms.domain.weinvoice.common.StoredFiles;
 import com.kosign.wecms.domain.weinvoice.common.WeInvoiceIds;
 import com.kosign.wecms.domain.weinvoice.config.WeInvoiceDb;
-import com.kosign.wecms.domain.weinvoice.config.WeInvoiceProperties;
 import com.kosign.wecms.domain.weinvoice.dto.AdoptRequest;
 import com.kosign.wecms.domain.weinvoice.dto.RequestAccepted;
 import com.kosign.wecms.domain.weinvoice.dto.UploadResponse;
@@ -42,18 +41,15 @@ public class UploadService {
     private final EngineRequestService requests;
     private final CompanyService companies;
     private final WeInvoiceDb db;
-    private final WeInvoiceProperties props;
 
     public UploadService(CompanyAccessGuard guard, UploadRepository uploads, StoredFiles storage,
-                         EngineRequestService requests, CompanyService companies, WeInvoiceDb db,
-                         WeInvoiceProperties props) {
+                         EngineRequestService requests, CompanyService companies, WeInvoiceDb db) {
         this.guard = guard;
         this.uploads = uploads;
         this.storage = storage;
         this.requests = requests;
         this.companies = companies;
         this.db = db;
-        this.props = props;
     }
 
     public UploadResponse create(String companyMst, List<MultipartFile> files) {
@@ -126,16 +122,6 @@ public class UploadService {
         if (uploads.softDelete(guard.ownerId(), id, guard.userId()) == 0) {
             throw new BusinessException("WBE3015");
         }
-    }
-
-    /** Acceptance data set (M14) — the engine loads its TestData folder; dev / SIT only. */
-    public RequestAccepted loadTestData(String companyMst) {
-        if (!props.testDataEnabled()) {
-            throw new BusinessException("WBE3018");
-        }
-        CompanyRow company = guard.requireCompany(companyMst);
-        long rq = requests.queue(company.mst(), EngineRequestService.TEST_DATA, "MANUAL", Map.of());
-        return new RequestAccepted(String.valueOf(rq), company.mst());
     }
 
     private static UploadResponse.FileItem toItem(FileRow f) {

@@ -111,7 +111,7 @@ class EndpointAuthorizationCoverageTest {
             "WeInvoiceInvoiceController",    // /weinvoice/invoices/**
             "WeInvoiceCompanyController",    // /weinvoice/companies/**
             "WeInvoiceSyncRunController",    // /weinvoice/sync-runs/**
-            "WeInvoiceMailUploadController", // /weinvoice/email/**, /uploads/**, /test-data/load
+            "WeInvoiceMailUploadController", // /weinvoice/email/**, /uploads/**
             "WeInvoiceCatalogController",    // /weinvoice/providers, /tags
             "WeInvoiceMailboxController",    // /weinvoice/mailboxes/** (2026-11-12; /microsoft/callback is permitAll, owner from signed state)
             "WeInvoiceNotificationController", // /weinvoice/notifications/** (2026-11-12; owner = JWT user, read state per user)

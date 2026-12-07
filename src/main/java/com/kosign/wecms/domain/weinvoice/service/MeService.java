@@ -46,7 +46,7 @@ public class MeService {
         String lang = pref.langCd() != null ? pref.langCd() : (login == null ? "vi" : login.name().toLowerCase(Locale.ROOT));
         Map<String, Object> shortcuts = json.map(pref.shortcutsJson());
         return new MeResponse(userId, TenantContext.currentUserNm(), lang, TenantContext.currentIsAdmin(), items,
-                working, props.maxCompanies(), props.testDataEnabled(), shortcuts == null ? Map.of() : shortcuts);
+                working, props.maxCompanies(), shortcuts == null ? Map.of() : shortcuts);
     }
 
     public MeResponse savePreferences(PreferenceRequest req) {

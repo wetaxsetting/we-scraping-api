@@ -628,7 +628,6 @@ wecms:
     partner-api-keys: ${WECMS_WEINVOICE_PARTNER_API_KEYS}
     mail-domain: ${WECMS_WEINVOICE_MAIL_DOMAIN}
     max-companies: ${WECMS_WEINVOICE_MAX_COMPANIES}
-    test-data-enabled: ${WECMS_WEINVOICE_TEST_DATA_ENABLED}
     # Engine internal API (we-scraping web/internal_api.py): verifies a GDT account (captcha + login)
     # before a tax code is saved. Internal network only — the GDT password travels in the request.
     scraping:

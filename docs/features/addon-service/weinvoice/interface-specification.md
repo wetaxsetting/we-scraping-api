@@ -35,7 +35,7 @@ Body `{ email, user_nm, user_pw, clph_no?, cmpn_nm? }`. Creates a WeInvoice-owne
 
 | Method | Path | Request | `data` |
 |---|---|---|---|
-| GET | `/me` | — | `user_id, user_name, lang_cd, admin, companies[CompanyItem], working_company_mst, max_companies (null = no limit), test_data_enabled, shortcuts{}` |
+| GET | `/me` | — | `user_id, user_name, lang_cd, admin, companies[CompanyItem], working_company_mst, max_companies (null = no limit), shortcuts{}` |
 | PUT | `/me/preferences` | `{ lang_cd?: vi\|en\|ko, default_company_mst?, shortcuts?: {} }` — null keeps the value | same as `GET /me` |
 | GET | `/requests/{request_id}` | — | `request_id, type, company_mst, trigger, status, step, params{}, progress{}, result{}, error, cancel_requested, created_at, started_at, finished_at` — `type` ∈ sync · fetch_xml · fetch_pdf · login_test · import · test_data; `status` ∈ queued · running · done · partial · failed · cancelled |
 | GET | `/dashboard?company_mst=&year=` | `year` default current | `kpis{count, sales_count, purchase_count, sales_total, purchase_total, out_vat, in_vat, vat_payable}`, `months[12]{month, sales, purchase, sales_count, purchase_count}`, `data_status{missing_xml, missing_xml_purchase, missing_xml_sales, no_code_no_xml, missing_pdf, missing_pdf_purchase, missing_pdf_sales, incomplete_periods[]}` (coded = symbol not `K…`; replaced / cancelled left out; `_purchase` / `_sales` split the totals — 2026-11-17), `top_suppliers[5]{tax_id, name, count, total}`, `last_sync{finished_at, status}` |
@@ -258,7 +258,6 @@ stored password is refused (`WBE3024`).
 | GET | `/uploads/{upload_id}` | — | `{ upload_id, company_mst, request_id, status, error, created_at, files[{file_no, name, size, outcome, message, invoice_id, seller_tax_id, buyer_tax_id, partner_name, total, pdf_status, processed_at}] }` — `outcome` ∈ new · merged · duplicate · foreign · error · pdf_pending, `null` until processed |
 | POST | `/uploads/{upload_id}/adopt` | `{ company_mst }` | `{ request_id, subject }` — adds the MST as `need_password` and imports its `foreign` files |
 | DELETE | `/uploads/{upload_id}` | — | `null` |
-| POST | `/test-data/load?company_mst=` | — | `{ request_id, subject }`; `WBE3018` unless `WECMS_WEINVOICE_TEST_DATA_ENABLED=true` |
 
 A mail is listed under an MST when one of its files or links landed on an invoice of that MST, or when
 an unmatched XML names the MST as buyer or seller.
@@ -389,7 +388,7 @@ key → HTTP 401, `WBE3019`.
 | WBE3015 | Upload not found |
 | WBE3016 | Invalid period |
 | WBE3017 | Too many items |
-| WBE3018 | Test data disabled |
+| WBE3018 | Retired 2026-12-07 (was: test data disabled) — not reused |
 | WBE3019 | Partner API key missing or invalid (HTTP 401) |
 | WBE3020 | Invalid lookup code or link |
 | WBE3021 | Export above the row limit |

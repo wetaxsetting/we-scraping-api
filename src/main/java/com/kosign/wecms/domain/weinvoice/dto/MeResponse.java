@@ -19,6 +19,5 @@ public record MeResponse(
         List<CompanyItem> companies,
         String workingCompanyMst,
         Integer maxCompanies,
-        boolean testDataEnabled,
         Map<String, Object> shortcuts) {
 }

@@ -26,7 +26,6 @@ public class EngineRequestService {
     public static final String FETCH_PDF = "FETCH_PDF";
     public static final String LOGIN_TEST = "LOGIN_TEST";
     public static final String IMPORT = "IMPORT";
-    public static final String TEST_DATA = "TEST_DATA";
 
     private final EngineRequestRepository requests;
     private final CompanyAccessGuard guard;

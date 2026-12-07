@@ -88,10 +88,4 @@ public class WeInvoiceMailUploadController {
         uploads.delete(uploadId);
         return ApiResponse.ok(null);
     }
-
-    /** Acceptance data set (M14); answers {@code WBE3018} unless enabled for the environment. */
-    @PostMapping("/test-data/load")
-    public ApiResponse<RequestAccepted> loadTestData(@RequestParam("company_mst") @NotBlank String companyMst) {
-        return ApiResponse.ok(uploads.loadTestData(companyMst));
-    }
 }

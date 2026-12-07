@@ -47,7 +47,7 @@ class ScrapingClientTest {
     private static ScrapingClient client(String url, String key) {
         WeInvoiceProperties props = new WeInvoiceProperties(true,
                 new WeInvoiceProperties.Db("jdbc:postgresql://h/db", "u", "p", 1), "public", "weinvoice", "out", "store",
-                com.kosign.wecms.domain.weinvoice.WeInvoiceTestProps.KEY_B64, "", "", 5, false,
+                com.kosign.wecms.domain.weinvoice.WeInvoiceTestProps.KEY_B64, "", "", 5,
                 new WeInvoiceProperties.Scraping(url, key), null, null);
         return new ScrapingClient(props, new ObjectMapper());
     }
