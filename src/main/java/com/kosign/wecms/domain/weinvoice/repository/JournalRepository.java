@@ -336,7 +336,8 @@ public class JournalRepository {
     public List<Rule> rules(String ownerId, String mst) {
         return db.jdbc().query(db.sql("""
                         SELECT rule_seq, dir_cd, ptnr_mst, ptnr_nm, kwd_txt, mtch_cd, line_knd_cd, vat_rt_cd,
-                               main_acnt_cd, cntr_acnt_cd, vat_acnt_cd, use_yn, src_cd, sort_ord, reg_dtm
+                               main_acnt_cd, cntr_acnt_cd, vat_acnt_cd, use_yn, src_cd, sort_ord, reg_dtm,
+                               eff_from_dt, eff_to_dt
                           FROM {app}.winv_jrnl_rule
                          WHERE owner_id = :ownerId AND cmpn_mst = :mst
                          ORDER BY sort_ord, rule_seq
@@ -347,12 +348,56 @@ public class JournalRepository {
                         lower(rs.getString("mtch_cd")), lower(rs.getString("line_knd_cd")), rs.getString("vat_rt_cd"),
                         rs.getString("main_acnt_cd"), rs.getString("cntr_acnt_cd"), rs.getString("vat_acnt_cd"),
                         "Y".equals(rs.getString("use_yn")), lower(rs.getString("src_cd")), rs.getInt("sort_ord"),
-                        WeInvoiceTime.dtmToIso(rs.getString("reg_dtm"))));
+                        WeInvoiceTime.dtmToIso(rs.getString("reg_dtm")), isoDay(rs.getString("eff_from_dt")),
+                        isoDay(rs.getString("eff_to_dt"))));
+    }
+
+    /**
+     * Ids of the rules that posted at least one line of a saved voucher (UI Spec v1.4 §3.25: editing such a rule asks
+     * "apply from …"). Entry key is {@code rule_id} (global snake_case mapper); {@code ruleId} read too.
+     */
+    public java.util.Set<Long> usedRuleIds(String ownerId, String mst) {
+        java.util.Set<Long> out = new java.util.HashSet<>();
+        db.jdbc().query(db.sql("""
+                        SELECT DISTINCT COALESCE(e->>'rule_id', e->>'ruleId') AS rid
+                          FROM {app}.winv_jrnl_vchr v
+                          CROSS JOIN LATERAL jsonb_array_elements(v.line_data) e
+                         WHERE v.owner_id = :ownerId AND v.cmpn_mst = :mst
+                           AND COALESCE(e->>'rule_id', e->>'ruleId') IS NOT NULL
+                        """), key(ownerId, mst), rs -> {
+            String v = rs.getString("rid");
+            if (v != null && v.matches("\\d+")) out.add(Long.parseLong(v));
+        });
+        return out;
     }
 
     /** Writes the given order (rule ids, first = highest priority) after inserting / updating {@code changed}. */
     public long saveRule(String ownerId, String mst, Rule r, List<Long> orderBefore, int insertAt, String userId) {
         return db.tx().execute(s -> {
+            List<Long> order = new ArrayList<>(orderBefore);
+            long id = writeRule(ownerId, mst, r, order, insertAt, userId);
+            writeOrder(ownerId, mst, order);
+            return id;
+        });
+    }
+
+    /**
+     * "Áp dụng từ ngày X" (UI Spec v1.4 §3.25) in one transaction: {@code ended} (the old rule, now ending X − 1) is
+     * updated and {@code started} (the edited content, from X) is inserted right under it. Returns the new rule id.
+     */
+    public long splitRule(String ownerId, String mst, Rule ended, Rule started, List<Long> orderBefore, String userId) {
+        return db.tx().execute(s -> {
+            List<Long> order = new ArrayList<>(orderBefore);
+            writeRule(ownerId, mst, ended, order, -1, userId);
+            long id = writeRule(ownerId, mst, started, order, order.indexOf(ended.id()) + 1, userId);
+            writeOrder(ownerId, mst, order);
+            return id;
+        });
+    }
+
+    /** Inserts ({@code id <= 0}, placed at {@code insertAt} of {@code order}) or updates one rule row. */
+    private long writeRule(String ownerId, String mst, Rule r, List<Long> order, int insertAt, String userId) {
+        {
             long id = r.id();
             String now = WeInvoiceTime.nowDtm();
             MapSqlParameterSource p = key(ownerId, mst)
@@ -368,9 +413,10 @@ public class JournalRepository {
                     .addValue("vat", blankToNull(r.vatAcc()))
                     .addValue("use", r.enabled() ? "Y" : "N")
                     .addValue("src", (r.src() == null ? "manual" : r.src()).toUpperCase())
+                    .addValue("effFrom", compactDay(r.validFrom()))
+                    .addValue("effTo", compactDay(r.validTo()))
                     .addValue("user", userId)
                     .addValue("now", now);
-            List<Long> order = new ArrayList<>(orderBefore);
             if (id <= 0) {
                 Long next = db.jdbc().queryForObject(db.sql("SELECT nextval('{app}.sq_winv_jrnl_rule_seq')"),
                         new MapSqlParameterSource(), Long.class);
@@ -378,9 +424,9 @@ public class JournalRepository {
                 db.jdbc().update(db.sql("""
                         INSERT INTO {app}.winv_jrnl_rule (rule_seq, owner_id, cmpn_mst, dir_cd, ptnr_mst, ptnr_nm, kwd_txt,
                                mtch_cd, line_knd_cd, vat_rt_cd, main_acnt_cd, cntr_acnt_cd, vat_acnt_cd, use_yn, src_cd,
-                               sort_ord, reg_id, reg_dtm)
+                               sort_ord, eff_from_dt, eff_to_dt, reg_id, reg_dtm)
                         VALUES (:id, :ownerId, :mst, :dir, :ptnrMst, :ptnrNm, :kwd, :mtch, :kind, :rate, :main, :cntr,
-                                :vat, :use, :src, 0, :user, :now)
+                                :vat, :use, :src, 0, :effFrom, :effTo, :user, :now)
                         """), p.addValue("id", id));
                 order.add(Math.max(0, Math.min(insertAt, order.size())), id);
             } else {
@@ -388,13 +434,13 @@ public class JournalRepository {
                         UPDATE {app}.winv_jrnl_rule
                            SET dir_cd = :dir, ptnr_mst = :ptnrMst, ptnr_nm = :ptnrNm, kwd_txt = :kwd, mtch_cd = :mtch,
                                line_knd_cd = :kind, vat_rt_cd = :rate, main_acnt_cd = :main, cntr_acnt_cd = :cntr,
-                               vat_acnt_cd = :vat, use_yn = :use, mod_id = :user, mod_dtm = :now
+                               vat_acnt_cd = :vat, use_yn = :use, eff_from_dt = :effFrom, eff_to_dt = :effTo,
+                               mod_id = :user, mod_dtm = :now
                          WHERE owner_id = :ownerId AND cmpn_mst = :mst AND rule_seq = :id
                         """), p.addValue("id", id));
             }
-            writeOrder(ownerId, mst, order);
             return id;
-        });
+        }
     }
 
     public void reorder(String ownerId, String mst, List<Long> order) {
@@ -432,6 +478,18 @@ public class JournalRepository {
 
     private static MapSqlParameterSource key(String ownerId, String mst) {
         return new MapSqlParameterSource("ownerId", ownerId).addValue("mst", mst);
+    }
+
+    /** {@code yyyyMMdd} → ISO {@code yyyy-MM-dd}; blank → null. */
+    static String isoDay(String compact) {
+        if (compact == null || compact.length() != 8) return null;
+        return compact.substring(0, 4) + "-" + compact.substring(4, 6) + "-" + compact.substring(6, 8);
+    }
+
+    /** ISO {@code yyyy-MM-dd} → {@code yyyyMMdd}; blank → null. */
+    static String compactDay(String iso) {
+        if (iso == null || iso.isBlank()) return null;
+        return iso.trim().substring(0, 10).replace("-", "");
     }
 
     private static String lower(String s) {

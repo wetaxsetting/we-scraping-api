@@ -56,10 +56,22 @@ public final class JournalApi {
     public record Count(int count) {
     }
 
-    /** {@code id} null / 0 = new rule (placed by specificity: partner + keyword first). */
+    /**
+     * {@code id} null / 0 = new rule (placed by specificity: partner + keyword first). {@code validFrom} / {@code validTo}
+     * ISO dates (blank = unbounded, UI Spec v1.4 §3.25). {@code applyFrom} (only with an id): "Áp dụng từ ngày X" — the
+     * stored rule ends X − 1 and a new rule with this content starts X, right under it; blank = edit in place.
+     */
     public record RuleRequest(Long id, String direction, String partnerMst, String partnerName, String keyword,
                               String match, String lineKind, String vatRate, String main, String counter,
-                              String vatAcc, Boolean enabled, String src) {
+                              String vatAcc, Boolean enabled, String src, String validFrom, String validTo,
+                              String applyFrom) {
+
+        public RuleRequest(Long id, String direction, String partnerMst, String partnerName, String keyword,
+                           String match, String lineKind, String vatRate, String main, String counter, String vatAcc,
+                           Boolean enabled, String src) {
+            this(id, direction, partnerMst, partnerName, keyword, match, lineKind, vatRate, main, counter, vatAcc,
+                    enabled, src, null, null, null);
+        }
     }
 
     public record EnabledRequest(Boolean enabled) {
@@ -68,10 +80,15 @@ public final class JournalApi {
     public record MoveRequest(Integer delta) {
     }
 
-    /** One rule + how many item lines of the period it posted ({@code hits}, filled by the view). */
+    /**
+     * One rule + how many item lines of the period it posted ({@code hits}, filled by the view). {@code validFrom} /
+     * {@code validTo} ISO dates or null; {@code used} = some saved voucher was posted by it (editing it asks "apply
+     * from …", UI Spec v1.4 §3.25).
+     */
     public record RuleView(long id, String direction, String partnerMst, String partnerName, String keyword,
                            String match, String lineKind, String vatRate, String main, String counter, String vatAcc,
-                           boolean enabled, String src, int hits, int specificity, String createdAt) {
+                           boolean enabled, String src, int hits, int specificity, String createdAt, String validFrom,
+                           String validTo, boolean used) {
     }
 
     public record Skipped(int cancelled, int replaced, int cashRegister) {

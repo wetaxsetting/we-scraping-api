@@ -3,6 +3,7 @@ package com.kosign.wecms.domain.weinvoice.service;
 import com.kosign.wecms.common.exception.BusinessException;
 import com.kosign.wecms.domain.weinvoice.catalog.CatalogWorkbook.ExportFile;
 import com.kosign.wecms.domain.weinvoice.catalog.LedgerModel.Account;
+import com.kosign.wecms.domain.weinvoice.catalog.LedgerModel.DefaultVersion;
 import com.kosign.wecms.domain.weinvoice.catalog.LedgerModel.PostingDefaults;
 import com.kosign.wecms.domain.weinvoice.catalog.LedgerRules;
 import com.kosign.wecms.domain.weinvoice.common.CompanyAccessGuard;
@@ -80,9 +81,25 @@ public class JournalService {
         this.guard = guard;
     }
 
-    /** What every operation needs: the MST, its rules, posting defaults and chart. */
+    /**
+     * What every operation needs: the MST, its rules, posting defaults and chart. {@code d} = defaults valid today;
+     * {@code versions} = every version (UI Spec v1.4 §3.25 — a proposal uses the version valid on the issue date).
+     */
     record Ctx(String owner, String mst, String companyName, String user, List<Rule> rules, PostingDefaults d,
-               List<Account> chart) {
+               List<Account> chart, List<DefaultVersion> versions) {
+
+        Ctx(String owner, String mst, String companyName, String user, List<Rule> rules, PostingDefaults d,
+            List<Account> chart) {
+            this(owner, mst, companyName, user, rules, d, chart, List.of());
+        }
+
+        /** Defaults of the version valid on {@code isoDate}; {@code d} when no version covers it. */
+        PostingDefaults defaultsAt(String isoDate) {
+            if (versions != null) {
+                for (DefaultVersion v : versions) if (v.validOn(isoDate)) return v.defaults();
+            }
+            return d;
+        }
     }
 
     Ctx ctx(String mstIn) {
@@ -91,7 +108,8 @@ public class JournalService {
         String mst = company.mst();
         List<Account> chart = ledger.loadChart(owner, mst);
         PostingDefaults d = PostingDefaults.fromMap(ledgerRepo.defaults(owner, mst));
-        return new Ctx(owner, mst, company.companyName(), guard.userId(), repo.rules(owner, mst), d, chart);
+        return new Ctx(owner, mst, company.companyName(), guard.userId(), repo.rules(owner, mst), d, chart,
+                ledgerRepo.defaultVersions(owner, mst));
     }
 
     // ================================================================== period view
@@ -167,7 +185,7 @@ public class JournalService {
 
     /** A new Nháp voucher for the invoice (no hand edits, the invoice's exchange rate, VAT from the XML). */
     Voucher fresh(Ctx c, Inv inv, Voucher orig) {
-        Proposal p = JournalEngine.propose(inv, c.rules(), c.d(), inv.xmlRate(), Map.of(), VatReconciler.SRC_XML,
+        Proposal p = JournalEngine.propose(inv, c.rules(), c.defaultsAt(inv.date()), inv.xmlRate(), Map.of(), VatReconciler.SRC_XML,
                 origPosting(orig), null, null);
         return new Voucher(inv.id(), inv.direction(), JournalEngine.voucherNo(inv), DRAFT, p.entries(),
                 new Edits(Map.of(), Map.of()), inv.currency(), inv.xmlRate(), false, VatReconciler.SRC_XML, null, null,
@@ -177,7 +195,7 @@ public class JournalService {
     /** Re-proposal keeping the voucher's hand edits, line classes, exchange rate and VAT source. */
     Proposal repropose(Ctx c, Inv inv, Voucher v, Voucher orig) {
         Edits e = v.edits() == null ? new Edits(Map.of(), Map.of()) : v.edits();
-        return JournalEngine.propose(inv, c.rules(), c.d(), rateOf(v, inv), e.cls(), v.vatSrc(), origPosting(orig),
+        return JournalEngine.propose(inv, c.rules(), c.defaultsAt(inv.date()), rateOf(v, inv), e.cls(), v.vatSrc(), origPosting(orig),
                 v.entries(), e);
     }
 
@@ -226,7 +244,7 @@ public class JournalService {
             out.add(vv);
         }
         return new JournalView(p[0].toString(), p[1].toString(), out.size(), new Skipped(cancelled, replaced, cash),
-                created, byRule, edited, out, ruleViews(c.rules(), hits));
+                created, byRule, edited, out, ruleViews(c.rules(), hits, repo.usedRuleIds(c.owner(), c.mst())));
     }
 
     VoucherView voucherView(Ctx c, Inv inv, Voucher v, Voucher orig, Long origId) {
@@ -481,20 +499,32 @@ public class JournalService {
 
     public List<RuleView> rules(String mstIn) {
         Ctx c = ctx(mstIn);
-        return ruleViews(c.rules(), Map.of());
+        return ruleList(c);
     }
 
-    static List<RuleView> ruleViews(List<Rule> rules, Map<Long, Integer> hits) {
+    /** Current rules of the MST with their "used" flag (no period hits). */
+    private List<RuleView> ruleList(Ctx c) {
+        return ruleViews(repo.rules(c.owner(), c.mst()), Map.of(), repo.usedRuleIds(c.owner(), c.mst()));
+    }
+
+    static List<RuleView> ruleViews(List<Rule> rules, Map<Long, Integer> hits, Set<Long> used) {
         List<RuleView> out = new ArrayList<>();
         for (Rule r : rules) {
             out.add(new RuleView(r.id(), r.direction(), r.partnerMst(), r.partnerName(), r.keyword(), r.match(),
                     r.lineKind(), r.vatRate(), r.main(), r.counter(), r.vatAcc(), r.enabled(), r.src(),
-                    hits.getOrDefault(r.id(), 0), JournalEngine.specificity(r), r.createdAt()));
+                    hits.getOrDefault(r.id(), 0), JournalEngine.specificity(r), r.createdAt(), r.validFrom(),
+                    r.validTo(), used != null && used.contains(r.id())));
         }
         return out;
     }
 
-    /** Creates (placed by specificity) or updates a rule. The main account is required. Returns the rule list. */
+    /**
+     * Creates (placed by specificity) or updates a rule. The main account is required. Validity {@code validFrom} –
+     * {@code validTo} (UI Spec v1.4 §3.25; to ≥ from, else {@code WBE3050}). With {@code applyFrom} on an existing rule
+     * ("Áp dụng từ ngày X"): the stored rule keeps its content and ends X − 1, a new rule with the edited content is
+     * valid from X (to the requested end) right under it; X must lie after the stored start and inside its period
+     * ({@code WBE3051}). Returns the rule list.
+     */
     public List<RuleView> saveRule(String mstIn, RuleRequest req) {
         if (req == null || req.main() == null || req.main().isBlank()) throw new BusinessException("WBE3046");
         Ctx c = ctx(mstIn);
@@ -505,19 +535,48 @@ public class JournalService {
         long id = req.id() == null ? 0 : req.id();
         if (id > 0 && c.rules().stream().noneMatch(r -> r.id() == req.id())) throw new BusinessException("WBE3046");
         String rate = req.vatRate() == null || req.vatRate().isBlank() ? null : VatReconciler.rateKey(req.vatRate());
+        String from = isoDay(req.validFrom());
+        String to = isoDay(req.validTo());
+        if (from != null && to != null && to.compareTo(from) < 0) throw new BusinessException("WBE3050");
         Rule r = new Rule(id, dir, trim(req.partnerMst()), trim(req.partnerName()), trim(req.keyword()), match, kind,
                 rate, req.main().trim(), trim(req.counter()), trim(req.vatAcc()), !Boolean.FALSE.equals(req.enabled()),
-                src, 0, null);
+                src, 0, null, from, to);
         List<Long> order = c.rules().stream().map(Rule::id).toList();
+        String applyFrom = isoDay(req.applyFrom());
+        if (id > 0 && applyFrom != null) {
+            Rule old = c.rules().stream().filter(x -> x.id() == req.id()).findFirst().orElseThrow();
+            if ((old.validFrom() != null && applyFrom.compareTo(old.validFrom()) <= 0)
+                    || (old.validTo() != null && applyFrom.compareTo(old.validTo()) > 0)) {
+                throw new BusinessException("WBE3051");
+            }
+            String newTo = to != null ? to : old.validTo();
+            if (newTo != null && newTo.compareTo(applyFrom) < 0) throw new BusinessException("WBE3050");
+            Rule ended = old.withValidity(old.validFrom(), LocalDate.parse(applyFrom).minusDays(1).toString());
+            Rule started = new Rule(0, r.direction(), r.partnerMst(), r.partnerName(), r.keyword(), r.match(),
+                    r.lineKind(), r.vatRate(), r.main(), r.counter(), r.vatAcc(), r.enabled(), r.src(), 0, null,
+                    applyFrom, newTo);
+            repo.splitRule(c.owner(), c.mst(), ended, started, order, c.user());
+            return ruleList(c);
+        }
         int at = id > 0 ? -1 : JournalEngine.insertAt(c.rules(), r);
         repo.saveRule(c.owner(), c.mst(), r, order, at, c.user());
-        return ruleViews(repo.rules(c.owner(), c.mst()), Map.of());
+        return ruleList(c);
+    }
+
+    /** ISO date ({@code yyyy-MM-dd}, a longer ISO string is cut) or null when blank; {@code WBE3046} when malformed. */
+    static String isoDay(String v) {
+        if (v == null || v.isBlank()) return null;
+        try {
+            return LocalDate.parse(v.trim().length() > 10 ? v.trim().substring(0, 10) : v.trim()).toString();
+        } catch (DateTimeParseException e) {
+            throw new BusinessException("WBE3046");
+        }
     }
 
     public List<RuleView> setRuleEnabled(String mstIn, long id, boolean enabled) {
         Ctx c = ctx(mstIn);
         repo.setRuleEnabled(c.owner(), c.mst(), id, enabled, c.user());
-        return ruleViews(repo.rules(c.owner(), c.mst()), Map.of());
+        return ruleList(c);
     }
 
     /** Moves a rule up ({@code delta} −1) or down (+1) in the priority order. */
@@ -532,7 +591,7 @@ public class JournalService {
             order.add(j, id);
             repo.reorder(c.owner(), c.mst(), order);
         }
-        return ruleViews(repo.rules(c.owner(), c.mst()), Map.of());
+        return ruleList(c);
     }
 
     /** Copy placed right after the rule, disabled so it does not change anything until edited. */
@@ -541,16 +600,16 @@ public class JournalService {
         Rule r = c.rules().stream().filter(x -> x.id() == id).findFirst()
                 .orElseThrow(() -> new BusinessException("WBE3046"));
         Rule copy = new Rule(0, r.direction(), r.partnerMst(), r.partnerName(), r.keyword(), r.match(), r.lineKind(),
-                r.vatRate(), r.main(), r.counter(), r.vatAcc(), false, "manual", 0, null);
+                r.vatRate(), r.main(), r.counter(), r.vatAcc(), false, "manual", 0, null, r.validFrom(), r.validTo());
         List<Long> order = c.rules().stream().map(Rule::id).toList();
         repo.saveRule(c.owner(), c.mst(), copy, order, order.indexOf(id) + 1, c.user());
-        return ruleViews(repo.rules(c.owner(), c.mst()), Map.of());
+        return ruleList(c);
     }
 
     public List<RuleView> deleteRule(String mstIn, long id) {
         Ctx c = ctx(mstIn);
         repo.deleteRule(c.owner(), c.mst(), id);
-        return ruleViews(repo.rules(c.owner(), c.mst()), Map.of());
+        return ruleList(c);
     }
 
     // ================================================================== export

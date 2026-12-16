@@ -67,7 +67,31 @@ public class CompanyService {
         requireAccepted(mst, scraping.loginTest(mst, username, req.password()));
         companies.upsert(ownerId, mst, blankToNull(req.label()), username, cipher.encrypt(req.password()),
                 CONNECTED, guard.userId());
+        seedLedger(ownerId, mst);
         return companies.find(ownerId, mst).map(CompanyService::toItem).orElseThrow();
+    }
+
+    /** Optional: the chart of accounts / posting defaults (absent in unit tests that build the service by hand). */
+    private LedgerService ledger;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setLedger(LedgerService ledger) {
+        this.ledger = ledger;
+    }
+
+    /**
+     * UI Spec v1.4 D4 / §3.25: a new MST gets the standard chart and the standard posting-default version at once. A
+     * failure (e.g. ledger tables not created yet) never blocks adding the MST — the screens copy the standard on first
+     * use anyway.
+     */
+    private void seedLedger(String ownerId, String mst) {
+        if (ledger == null) return;
+        try {
+            ledger.loadChart(ownerId, mst);
+        } catch (RuntimeException e) {
+            org.slf4j.LoggerFactory.getLogger(CompanyService.class)
+                    .warn("Standard chart / posting defaults not created for {}: {}", mst, e.toString());
+        }
     }
 
     /**

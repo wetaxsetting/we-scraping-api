@@ -55,6 +55,31 @@ public final class LedgerModel {
         }
     }
 
+    /**
+     * One version of the posting defaults (UI Spec v1.4 §3.25): valid {@code from} – {@code to} (ISO dates, null =
+     * unbounded), judged on the invoice issue date. Versions of an MST never overlap and are ordered by {@code from}.
+     */
+    public record DefaultVersion(String from, String to, PostingDefaults defaults) {
+
+        public boolean validOn(String isoDate) {
+            if (isoDate == null || isoDate.isBlank()) return to == null;
+            String d = isoDate.length() > 10 ? isoDate.substring(0, 10) : isoDate;
+            return (from == null || d.compareTo(from) >= 0) && (to == null || d.compareTo(to) <= 0);
+        }
+    }
+
+    /**
+     * Edit of one default version. {@code versionFrom}: start of the version being edited (null / blank = the first
+     * version). {@code applyFrom} blank = "Sửa cho khoảng hiệu lực đang chọn" (edit in place); a date X = "Áp dụng từ ngày
+     * X" — the version ends X − 1 and a new version with {@code defaults} runs from X to the version's old end.
+     */
+    public record DefaultVersionRequest(String versionFrom, String applyFrom, PostingDefaults defaults) {
+    }
+
+    /** {@code result} of the save + the versions after it. */
+    public record DefaultVersionsResponse(Result result, List<DefaultVersion> versions) {
+    }
+
     /** Number of places an account is referenced (posting defaults, items; journal rules / vouchers later). */
     public record Usage(String no, int count) {
     }

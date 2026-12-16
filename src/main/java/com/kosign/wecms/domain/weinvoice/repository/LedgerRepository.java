@@ -1,6 +1,8 @@
 package com.kosign.wecms.domain.weinvoice.repository;
 
 import com.kosign.wecms.domain.weinvoice.catalog.LedgerModel.Account;
+import com.kosign.wecms.domain.weinvoice.catalog.LedgerModel.DefaultVersion;
+import com.kosign.wecms.domain.weinvoice.catalog.LedgerModel.PostingDefaults;
 import com.kosign.wecms.domain.weinvoice.catalog.LedgerStandard;
 import com.kosign.wecms.domain.weinvoice.common.WeInvoiceTime;
 import com.kosign.wecms.domain.weinvoice.config.WeInvoiceDb;
@@ -8,6 +10,7 @@ import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.SqlParameterSource;
 import org.springframework.stereotype.Repository;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -93,19 +96,66 @@ public class LedgerRepository {
                         "Y".equals(rs.getString("std_yn"))));
     }
 
-    /** Posting key (prototype name, e.g. {@code vatIn}) → account. */
+    /**
+     * Posting key (prototype name, e.g. {@code vatIn}) → account, of the version valid today (or the last version when
+     * none is — UI Spec v1.4 §3.25 keeps versions; the chart screen and its "customized" check use this one).
+     */
     public Map<String, String> defaults(String ownerId, String mst) {
-        Map<String, String> byDb = new HashMap<>();
+        List<DefaultVersion> versions = defaultVersions(ownerId, mst);
+        if (versions.isEmpty()) {
+            Map<String, String> out = new LinkedHashMap<>();
+            LedgerStandard.DEFAULT_KEY_DB.keySet().forEach(k -> out.put(k, ""));
+            return out;
+        }
+        String today = java.time.LocalDate.now().toString();
+        DefaultVersion v = versions.stream().filter(x -> x.validOn(today)).findFirst()
+                .orElse(versions.get(versions.size() - 1));
+        return v.defaults().toMap();
+    }
+
+    /** Versions of the posting defaults, ordered by start ({@code eff_from_dt} '00000000' = from the beginning). */
+    public List<DefaultVersion> defaultVersions(String ownerId, String mst) {
+        Map<String, Map<String, String>> byFrom = new java.util.TreeMap<>();
+        Map<String, String> toOf = new HashMap<>();
         db.jdbc().query(db.sql("""
-                        SELECT dflt_key, acnt_cd FROM {app}.winv_acnt_dflt
+                        SELECT eff_from_dt, eff_to_dt, dflt_key, acnt_cd FROM {app}.winv_acnt_dflt
                          WHERE owner_id = :ownerId AND cmpn_mst = :mst
                         """),
                 key(ownerId, mst), rs -> {
-                    byDb.put(rs.getString("dflt_key"), rs.getString("acnt_cd"));
+                    String f = rs.getString("eff_from_dt");
+                    byFrom.computeIfAbsent(f, k -> new HashMap<>()).put(rs.getString("dflt_key"), rs.getString("acnt_cd"));
+                    if (rs.getString("eff_to_dt") != null) toOf.put(f, rs.getString("eff_to_dt"));
                 });
-        Map<String, String> out = new LinkedHashMap<>();
-        LedgerStandard.DEFAULT_KEY_DB.forEach((k, dbKey) -> out.put(k, nz(byDb.get(dbKey))));
+        List<DefaultVersion> out = new ArrayList<>();
+        byFrom.forEach((f, byDb) -> {
+            Map<String, String> m = new LinkedHashMap<>();
+            LedgerStandard.DEFAULT_KEY_DB.forEach((k, dbKey) -> m.put(k, nz(byDb.get(dbKey))));
+            out.add(new DefaultVersion(START.equals(f) ? null : isoDay(f), isoDay(toOf.get(f)), PostingDefaults.fromMap(m)));
+        });
         return out;
+    }
+
+    /** Replaces every version of the posting defaults (one transaction). */
+    public void saveDefaultVersions(String ownerId, String mst, List<DefaultVersion> versions, String userId) {
+        db.tx().executeWithoutResult(s -> {
+            db.jdbc().update(db.sql("DELETE FROM {app}.winv_acnt_dflt WHERE owner_id = :ownerId AND cmpn_mst = :mst"), key(ownerId, mst));
+            String dtm = WeInvoiceTime.nowDtm();
+            for (DefaultVersion v : versions) {
+                writeDefaults(ownerId, mst, v.defaults().toMap(), v.from(), v.to(), userId, dtm);
+            }
+        });
+    }
+
+    /** {@code eff_from_dt} of a version valid from the beginning. */
+    static final String START = "00000000";
+
+    private static String isoDay(String compact) {
+        if (compact == null || compact.length() != 8 || START.equals(compact)) return null;
+        return compact.substring(0, 4) + "-" + compact.substring(4, 6) + "-" + compact.substring(6, 8);
+    }
+
+    private static String compactDay(String iso) {
+        return iso == null || iso.isBlank() ? null : iso.substring(0, 10).replace("-", "");
     }
 
     /**
@@ -258,11 +308,11 @@ public class LedgerRepository {
                 .addValue("userId", userId).addValue("dtm", WeInvoiceTime.nowDtm()));
     }
 
-    /** Replaces all 10 posting defaults. */
+    /** Replaces all posting defaults with one version valid for all time ("Khôi phục mặc định"). */
     public void saveDefaults(String ownerId, String mst, Map<String, String> defaults, String userId) {
         db.tx().executeWithoutResult(s -> {
             db.jdbc().update(db.sql("DELETE FROM {app}.winv_acnt_dflt WHERE owner_id = :ownerId AND cmpn_mst = :mst"), key(ownerId, mst));
-            writeDefaults(ownerId, mst, defaults, userId, WeInvoiceTime.nowDtm());
+            writeDefaults(ownerId, mst, defaults, null, null, userId, WeInvoiceTime.nowDtm());
         });
     }
 
@@ -292,18 +342,28 @@ public class LedgerRepository {
     }
 
     private void writeDefaults(String ownerId, String mst, Map<String, String> defaults, String userId, String dtm) {
+        writeDefaults(ownerId, mst, defaults, null, null, userId, dtm);
+    }
+
+    /** One version: {@code from} / {@code to} ISO dates, null = unbounded (from = '00000000'). */
+    private void writeDefaults(String ownerId, String mst, Map<String, String> defaults, String from, String to,
+                               String userId, String dtm) {
+        String effFrom = from == null ? START : compactDay(from);
+        String effTo = compactDay(to);
         SqlParameterSource[] batch = defaults.entrySet().stream()
                 .filter(e -> e.getValue() != null && !e.getValue().isBlank() && LedgerStandard.DEFAULT_KEY_DB.containsKey(e.getKey()))
                 .map(e -> key(ownerId, mst)
                         .addValue("k", LedgerStandard.DEFAULT_KEY_DB.get(e.getKey()))
                         .addValue("acnt", e.getValue().trim())
+                        .addValue("from", effFrom)
+                        .addValue("to", effTo)
                         .addValue("userId", userId)
                         .addValue("dtm", dtm))
                 .toArray(SqlParameterSource[]::new);
         if (batch.length == 0) return;
         db.jdbc().batchUpdate(db.sql("""
-                INSERT INTO {app}.winv_acnt_dflt (owner_id, cmpn_mst, dflt_key, acnt_cd, reg_id, reg_dtm)
-                VALUES (:ownerId, :mst, :k, :acnt, :userId, :dtm)
+                INSERT INTO {app}.winv_acnt_dflt (owner_id, cmpn_mst, eff_from_dt, eff_to_dt, dflt_key, acnt_cd, reg_id, reg_dtm)
+                VALUES (:ownerId, :mst, :from, :to, :k, :acnt, :userId, :dtm)
                 """), batch);
     }
 

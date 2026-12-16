@@ -68,10 +68,33 @@ public final class JournalModel {
     /**
      * Posting rule (§3.9c). Empty condition = any. {@code lineKind} goods / service / discount (empty = any line except
      * discounts); {@code match} contains / starts / equals; {@code vatRate} as {@link VatReconciler#rateKey}.
+     * {@code validFrom} / {@code validTo}: ISO dates of the validity period judged on the invoice issue date
+     * (UI Spec v1.4 §3.25); null = unbounded on that side.
      */
     public record Rule(long id, String direction, String partnerMst, String partnerName, String keyword, String match,
                        String lineKind, String vatRate, String main, String counter, String vatAcc, boolean enabled,
-                       String src, int order, String createdAt) {
+                       String src, int order, String createdAt, String validFrom, String validTo) {
+
+        /** A rule valid for all time. */
+        public Rule(long id, String direction, String partnerMst, String partnerName, String keyword, String match,
+                    String lineKind, String vatRate, String main, String counter, String vatAcc, boolean enabled,
+                    String src, int order, String createdAt) {
+            this(id, direction, partnerMst, partnerName, keyword, match, lineKind, vatRate, main, counter, vatAcc,
+                    enabled, src, order, createdAt, null, null);
+        }
+
+        /** Whether the rule is valid on {@code isoDate} (null date = no date to judge → valid). */
+        public boolean validOn(String isoDate) {
+            if (isoDate == null || isoDate.isBlank()) return true;
+            String d = isoDate.length() > 10 ? isoDate.substring(0, 10) : isoDate;
+            if (validFrom != null && !validFrom.isBlank() && d.compareTo(validFrom) < 0) return false;
+            return validTo == null || validTo.isBlank() || d.compareTo(validTo) <= 0;
+        }
+
+        public Rule withValidity(String from, String to) {
+            return new Rule(id, direction, partnerMst, partnerName, keyword, match, lineKind, vatRate, main, counter,
+                    vatAcc, enabled, src, order, createdAt, from, to);
+        }
     }
 
     /**

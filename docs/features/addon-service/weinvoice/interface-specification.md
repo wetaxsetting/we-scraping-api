@@ -311,7 +311,8 @@ posting defaults, item groups, units and items per (signed-in user, MST). `{mst}
 | PUT | `/companies/{mst}/ledger/accounts/{no}/active` | `{ active }` | `Result` |
 | POST | `/companies/{mst}/ledger/accounts/import` | `{ rows[] }` (parsed by the screen) | `{ added, updated, skipped, errors[] }` |
 | POST | `/companies/{mst}/ledger/accounts/reset` | — | chart (back to the standard); `WBE3048` while accounts outside the standard are used by items, journal rules or unexported vouchers |
-| PUT · POST | `/companies/{mst}/ledger/posting-defaults` · `/reset` | `PostingDefaults` (10 keys) · — | `Result` |
+| PUT · POST | `/companies/{mst}/ledger/posting-defaults` · `/reset` | `PostingDefaults` (10 keys) · — | `Result` — PUT edits the version valid today; `/reset` = one standard version for all time (UI Spec v1.4 §3.25) |
+| GET · PUT | `/companies/{mst}/ledger/posting-default-versions` | — · `{ version_from (start of the edited version, blank = first), apply_from (blank = edit the selected version; a date X = the version ends X − 1 and a new version starts X), defaults: PostingDefaults }` | `{ result: Result (error `apply_from` = X not after the version start / outside it; `missing`·`inactive`·`parent` with `params.key`), versions[{ from, to, defaults }] }` — ISO dates, null = unbounded; versions never overlap, ordered by `from`; the standard version is created with the MST (D4) or on first use |
 | GET | `/companies/{mst}/ledger/accounts/export?template=` | — | XLSX |
 | GET | `/companies/{mst}/catalog` | — | `{ groups[], units[], items[] }` |
 | POST · PUT · DELETE | `/catalog/groups` · `/catalog/groups/{code}/active` · `/catalog/groups/{code}` | group · `{ active }` · — | `Result` |
@@ -342,9 +343,11 @@ Unknown voucher / bad period → `WBE3046`; changing an exported voucher → `WB
 | DELETE | `/vouchers/{inv_id}` | — (source changed only) | `{ count }` |
 | POST | `/vouchers/status` | `{ inv_ids[], status draft·approved }` | `{ count }` (exported vouchers untouched) |
 | POST | `/vouchers/bulk-account` | `{ targets[{ inv_id, entry_ids[] }], side main·counter·vat, account }` | `{ count }` |
-| GET · POST | `/rules` | — · `{ id?, direction, partner_mst, partner_name, keyword, match contains·starts·equals, line_kind, vat_rate, main, counter, vat_acc, enabled, src manual·learned }` | `RuleView[]` (ordered) |
+| GET · POST | `/rules` | — · `{ id?, direction, partner_mst, partner_name, keyword, match contains·starts·equals, line_kind, vat_rate, main, counter, vat_acc, enabled, src manual·learned, valid_from, valid_to (ISO, blank = unbounded; to ≥ from else `WBE3050`), apply_from (with an id: the stored rule ends X − 1, the edit becomes a new rule from X right under it; X after the rule start and inside its period else `WBE3051`) }` | `RuleView[]` (ordered) — `RuleView` adds `valid_from`, `valid_to`, `used` (posted a saved voucher → the web asks "apply from") |
 | PUT · POST · POST · DELETE | `/rules/{id}/enabled` · `/move` · `/duplicate` · `/rules/{id}` | `{ enabled }` · `{ delta ±1 }` · — · — | `RuleView[]` |
 | POST | `/export` | `{ from, to, format listing·general·fast·misa, inv_ids[] }` | XLSX (MISA: ZIP); header `X-Voucher-Count`; import formats mark the vouchers `exported` |
+
+Proposals use only rules valid on the invoice issue date and the posting-default version valid on it (UI Spec v1.4 §3.25).
 
 `JournalView { from, to, invoices, skipped{ cancelled, replaced, cash_register }, created, by_rule, edited_sides, vouchers[VoucherView], rules[RuleView] }`.
 `VoucherView { inv_id, direction, date, template_no, symbol, number, partner_mst, partner_name, tthai, cash_register, has_xml, vno, status,
@@ -415,6 +418,8 @@ key → HTTP 401, `WBE3019`.
 | WBE3042 | Bulk PDF job not found / expired / not the user's |
 | WBE3043 | Bulk PDF job still running (retry refused) |
 | WBE3044 | Bulk PDF ZIP not packed yet |
+| WBE3050 | Posting rule: end date before start date |
+| WBE3051 | Posting rule "apply from": date not after the rule start or outside its validity |
 | WBE3045 | Catalogue entry not found / request incomplete |
 | WBE3046 | Journal voucher not found / invalid period |
 | WBE3047 | Journal voucher already exported — unlock first |

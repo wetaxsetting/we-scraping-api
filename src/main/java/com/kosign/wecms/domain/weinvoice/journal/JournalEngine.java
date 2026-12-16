@@ -140,6 +140,8 @@ public final class JournalEngine {
      */
     public static boolean matches(Rule r, Inv inv, Line line, String cls) {
         if (!r.enabled()) return false;
+        // UI Spec v1.4 §3.25: only rules valid on the invoice issue date
+        if (!r.validOn(inv.date())) return false;
         if (!Objects.equals(r.direction(), inv.direction())) return false;
         if (!blank(r.partnerMst()) && !r.partnerMst().trim().equals(inv.partnerMst() == null ? "" : inv.partnerMst().trim()))
             return false;

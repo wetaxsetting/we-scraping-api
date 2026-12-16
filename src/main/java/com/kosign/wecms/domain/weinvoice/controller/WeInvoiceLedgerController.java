@@ -15,6 +15,8 @@ import com.kosign.wecms.domain.weinvoice.catalog.LedgerModel.IdsRequest;
 import com.kosign.wecms.domain.weinvoice.catalog.LedgerModel.ImportSummary;
 import com.kosign.wecms.domain.weinvoice.catalog.LedgerModel.Item;
 import com.kosign.wecms.domain.weinvoice.catalog.LedgerModel.ItemBatchRequest;
+import com.kosign.wecms.domain.weinvoice.catalog.LedgerModel.DefaultVersionRequest;
+import com.kosign.wecms.domain.weinvoice.catalog.LedgerModel.DefaultVersionsResponse;
 import com.kosign.wecms.domain.weinvoice.catalog.LedgerModel.PostingDefaults;
 import com.kosign.wecms.domain.weinvoice.catalog.LedgerModel.Result;
 import com.kosign.wecms.domain.weinvoice.catalog.LedgerModel.Unit;
@@ -97,6 +99,19 @@ public class WeInvoiceLedgerController {
     @PostMapping("/ledger/posting-defaults/reset")
     public ApiResponse<Result> resetDefaults(@PathVariable("mst") String mst) {
         return ApiResponse.ok(ledger.resetDefaults(mst));
+    }
+
+    /** Versions of the posting defaults (UI Spec v1.4 §3.25, F7). */
+    @GetMapping("/ledger/posting-default-versions")
+    public ApiResponse<DefaultVersionsResponse> defaultVersions(@PathVariable("mst") String mst) {
+        return ApiResponse.ok(ledger.defaultVersions(mst));
+    }
+
+    /** Edits one version in place, or from a date (the version is split). */
+    @PutMapping("/ledger/posting-default-versions")
+    public ApiResponse<DefaultVersionsResponse> saveDefaultVersion(@PathVariable("mst") String mst,
+                                                                   @RequestBody DefaultVersionRequest request) {
+        return ApiResponse.ok(ledger.saveDefaultVersion(mst, request));
     }
 
     /* ------------------------------------------------------------ item catalogue */

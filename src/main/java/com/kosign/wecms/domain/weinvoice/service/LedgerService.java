@@ -9,6 +9,9 @@ import com.kosign.wecms.domain.weinvoice.catalog.LedgerModel.ChartResponse;
 import com.kosign.wecms.domain.weinvoice.catalog.LedgerModel.ImportError;
 import com.kosign.wecms.domain.weinvoice.catalog.LedgerModel.ImportRow;
 import com.kosign.wecms.domain.weinvoice.catalog.LedgerModel.ImportSummary;
+import com.kosign.wecms.domain.weinvoice.catalog.LedgerModel.DefaultVersion;
+import com.kosign.wecms.domain.weinvoice.catalog.LedgerModel.DefaultVersionRequest;
+import com.kosign.wecms.domain.weinvoice.catalog.LedgerModel.DefaultVersionsResponse;
 import com.kosign.wecms.domain.weinvoice.catalog.LedgerModel.PostingDefaults;
 import com.kosign.wecms.domain.weinvoice.catalog.LedgerModel.Result;
 import com.kosign.wecms.domain.weinvoice.catalog.LedgerModel.Usage;
@@ -21,6 +24,8 @@ import org.springframework.stereotype.Service;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -191,25 +196,84 @@ public class LedgerService {
         return new ImportSummary(added, updated, skipped, errors);
     }
 
-    /** Every posting default must be an active detail (leaf) account; error = {@code missing|inactive|parent}. */
+    /**
+     * Saves the posting defaults of the version valid today (the pre-v1.4 single-set call). Every posting default must be
+     * an active detail (leaf) account; error = {@code missing|inactive|parent}.
+     */
     public Result saveDefaults(String mstIn, PostingDefaults d) {
-        if (d == null) throw new BusinessException("WBE3045");
+        String mst = guard.requireCompany(mstIn).mst();
+        List<DefaultVersion> versions = repo.defaultVersions(guard.ownerId(), mst);
+        String today = LocalDate.now().toString();
+        String from = versions.stream().filter(v -> v.validOn(today)).map(DefaultVersion::from).findFirst()
+                .orElse(versions.isEmpty() ? null : versions.get(versions.size() - 1).from());
+        return saveDefaultVersion(mstIn, new DefaultVersionRequest(from, null, d)).result();
+    }
+
+    /** "Khôi phục mặc định" (UI Spec v1.4 §3.25): back to one standard version valid for all time. */
+    public Result resetDefaults(String mstIn) {
+        String mst = guard.requireCompany(mstIn).mst();
+        String owner = guard.ownerId();
+        loadChart(owner, mst);
+        repo.saveDefaults(owner, mst, LedgerStandard.DEFAULTS.toMap(), guard.userId());
+        return Result.success();
+    }
+
+    /** Versions of the posting defaults (UI Spec v1.4 §3.25); seeds the standard version on first use (D4). */
+    public DefaultVersionsResponse defaultVersions(String mstIn) {
+        String mst = guard.requireCompany(mstIn).mst();
+        String owner = guard.ownerId();
+        loadChart(owner, mst);
+        return new DefaultVersionsResponse(Result.success(), repo.defaultVersions(owner, mst));
+    }
+
+    /**
+     * Edits one version: in place, or "Áp dụng từ ngày X" — the version ends X − 1 and a new version from X keeps the
+     * old end. X must be after the version start and inside it (error {@code apply_from}). Accounts as
+     * {@link #saveDefaults}.
+     */
+    public DefaultVersionsResponse saveDefaultVersion(String mstIn, DefaultVersionRequest req) {
+        if (req == null || req.defaults() == null) throw new BusinessException("WBE3045");
         String mst = guard.requireCompany(mstIn).mst();
         String owner = guard.ownerId();
         List<Account> chart = loadChart(owner, mst);
         Map<String, String> m = new LinkedHashMap<>();
-        d.toMap().forEach((k, v) -> m.put(k, LedgerRules.trim(v)));
+        req.defaults().toMap().forEach((k, v) -> m.put(k, LedgerRules.trim(v)));
         for (Map.Entry<String, String> e : m.entrySet()) {
-            if (e.getValue().isEmpty()) return Result.fail("missing", Map.of("key", e.getKey()));
+            if (e.getValue().isEmpty()) return fail(owner, mst, Result.fail("missing", Map.of("key", e.getKey())));
             String st = LedgerRules.postable(chart, e.getValue());
-            if (!"ok".equals(st)) return Result.fail(st, Map.of("key", e.getKey(), "a", e.getValue()));
+            if (!"ok".equals(st)) return fail(owner, mst, Result.fail(st, Map.of("key", e.getKey(), "a", e.getValue())));
         }
-        repo.saveDefaults(owner, mst, m, guard.userId());
-        return Result.success();
+        PostingDefaults d = PostingDefaults.fromMap(m);
+        List<DefaultVersion> versions = new ArrayList<>(repo.defaultVersions(owner, mst));
+        if (versions.isEmpty()) versions.add(new DefaultVersion(null, null, LedgerStandard.DEFAULTS));
+        String key = LedgerRules.blankToNull(req.versionFrom());
+        int i = 0;
+        while (i < versions.size() && !Objects.equals(versions.get(i).from(), key)) i++;
+        if (i == versions.size()) throw new BusinessException("WBE3045");
+        DefaultVersion sel = versions.get(i);
+        String x = LedgerRules.blankToNull(req.applyFrom());
+        if (x == null) {
+            versions.set(i, new DefaultVersion(sel.from(), sel.to(), d));
+        } else {
+            LocalDate at;
+            try {
+                at = LocalDate.parse(x.length() > 10 ? x.substring(0, 10) : x);
+            } catch (DateTimeParseException ex) {
+                return fail(owner, mst, Result.fail("apply_from", Map.of("a", x)));
+            }
+            String iso = at.toString();
+            if ((sel.from() != null && iso.compareTo(sel.from()) <= 0) || (sel.to() != null && iso.compareTo(sel.to()) > 0)) {
+                return fail(owner, mst, Result.fail("apply_from", Map.of("a", iso)));
+            }
+            versions.set(i, new DefaultVersion(sel.from(), at.minusDays(1).toString(), sel.defaults()));
+            versions.add(i + 1, new DefaultVersion(iso, sel.to(), d));
+        }
+        repo.saveDefaultVersions(owner, mst, versions, guard.userId());
+        return new DefaultVersionsResponse(Result.success(), repo.defaultVersions(owner, mst));
     }
 
-    public Result resetDefaults(String mstIn) {
-        return saveDefaults(mstIn, LedgerStandard.DEFAULTS);
+    private DefaultVersionsResponse fail(String owner, String mst, Result r) {
+        return new DefaultVersionsResponse(r, repo.defaultVersions(owner, mst));
     }
 
     /** Different from the standard chart / defaults → the screen offers "restore standard". */
