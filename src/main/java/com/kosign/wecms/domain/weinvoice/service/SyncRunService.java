@@ -71,6 +71,7 @@ public class SyncRunService {
     }
 
     public List<RequestAccepted> create(SyncRunCreateRequest req) {
+        guard.requirePerm("sync");
         String direction = req.direction() == null || req.direction().isBlank()
                 ? "both" : req.direction().trim().toLowerCase(Locale.ROOT);
         if (!List.of("both", "purchase", "sales").contains(direction)) {
@@ -117,6 +118,7 @@ public class SyncRunService {
     }
 
     public EngineRequestResponse cancel(String runId) {
+        guard.requirePerm("sync");
         long id = requestId(runId);
         requestRows.find(guard.ownerId(), id)
                 .filter(r -> EngineRequestService.SYNC.equals(r.type()))
@@ -192,7 +194,7 @@ public class SyncRunService {
 
     private Map<String, String> names() {
         Map<String, String> out = new HashMap<>();
-        for (CompanyRow c : companies.listActive(guard.ownerId())) {
+        for (CompanyRow c : guard.visibleCompanies()) {
             out.put(c.mst(), c.companyName());
         }
         return out;

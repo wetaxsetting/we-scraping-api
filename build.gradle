@@ -24,6 +24,8 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-security'
     implementation 'org.springframework.boot:spring-boot-starter-web'
     implementation 'org.springframework.boot:spring-boot-starter-validation'
+    // WeInvoice system e-mail (UI Spec v1.4 §3.24): SMTP sending from the server.
+    implementation 'org.springframework.boot:spring-boot-starter-mail'
 
     // Actuator — D-3. SecurityConfig permits /actuator/health, RequestResponseLoggingFilter skips
     // /actuator, and the SIT deployment checklist has an "/actuator/health UP" step; without this

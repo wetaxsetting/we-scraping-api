@@ -121,6 +121,7 @@ public class InvoiceFileService {
     }
 
     public ResponseEntity<Resource> download(String invoiceId, String fileId) {
+        guard.requirePerm("download");
         long id = WeInvoiceIds.parse(invoiceId, "id");
         guard.requireInvoice(id);
         String ownerId = guard.ownerId();
@@ -149,6 +150,7 @@ public class InvoiceFileService {
      * {@code needs_confirm}: {@code attach_anyway} and / or {@code replace}.
      */
     public FileUploadResult upload(String invoiceId, String kind, MultipartFile file, List<String> confirm) {
+        guard.requirePerm("upload");
         long id = WeInvoiceIds.parse(invoiceId, "id");
         InvoiceRef ref = guard.requireInvoice(id);
         String ownerId = guard.ownerId();
@@ -227,6 +229,7 @@ public class InvoiceFileService {
 
     /** Deletes an uploaded file; engine files (GDT, provider, mail) answer {@code WBE3007}. */
     public void delete(String invoiceId, String fileId) {
+        guard.requirePerm("upload");
         long id = WeInvoiceIds.parse(invoiceId, "id");
         guard.requireInvoice(id);
         if ("xml".equals(fileId) || "pdf".equals(fileId) || GDT_PDF.equals(fileId)) {

@@ -106,6 +106,7 @@ public class PdfPackJobService {
     // ------------------------------------------------------------------ API
 
     public PdfJobStatus start(PdfJobRequest req) {
+        guard.requirePerm("download");
         CompanyRow company = guard.requireCompany(req.companyMst());
         String mode = PdfPackNames.normalizeMode(req.mode());
         List<Long> ids = exports.scopeIds(company.mst(), req.ids(), req.filter());
@@ -142,6 +143,7 @@ public class PdfPackJobService {
 
     /** Retries the failed invoices (all, or one reason group) and packs the full ZIP again. */
     public PdfJobStatus retry(String jobId, String reason) {
+        guard.requirePerm("download");
         Job job = find(jobId);
         if ("running".equals(job.state)) {
             throw new BusinessException("WBE3043");
@@ -166,6 +168,7 @@ public class PdfPackJobService {
     }
 
     public void writeFile(String jobId, HttpServletResponse response) {
+        guard.requirePerm("download");
         Job job = find(jobId);
         if (job.file == null || !Files.isRegularFile(job.file)) {
             throw new BusinessException("WBE3044");
@@ -180,6 +183,7 @@ public class PdfPackJobService {
 
     /** "Tải Excel HĐ thất bại": the failed invoices with reason and lookup link. */
     public void writeFailedExcel(String jobId, HttpServletResponse response) {
+        guard.requirePerm("download");
         Job job = find(jobId);
         List<InvoiceWorkbook.FailedRow> rows = new ArrayList<>();
         for (Item i : job.items.values()) {

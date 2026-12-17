@@ -2,6 +2,7 @@ package com.kosign.wecms.domain.weinvoice.service;
 
 import com.kosign.wecms.common.enums.LangCd;
 import com.kosign.wecms.common.tenant.TenantContext;
+import com.kosign.wecms.domain.weinvoice.common.AccountScope;
 import com.kosign.wecms.domain.weinvoice.common.CompanyAccessGuard;
 import com.kosign.wecms.domain.weinvoice.common.WeInvoiceJson;
 import com.kosign.wecms.domain.weinvoice.config.WeInvoiceProperties;
@@ -37,16 +38,19 @@ public class MeService {
     }
 
     public MeResponse me() {
-        String ownerId = guard.ownerId();
+        AccountScope scope = guard.scope();
         String userId = guard.userId();
-        List<CompanyItem> items = companies.listActive(ownerId).stream().map(CompanyService::toItem).toList();
-        PrefRow pref = preferences.find(ownerId).orElse(new PrefRow(null, null, null));
+        List<CompanyItem> items = guard.visibleCompanies().stream().map(CompanyService::toItem).toList();
+        // Preferences belong to the login (a sub-account keeps its own), not to the data owner.
+        PrefRow pref = preferences.find(userId).orElse(new PrefRow(null, null, null));
         String working = pickWorking(items, pref.defaultMst());
         LangCd login = TenantContext.currentLangCd();
         String lang = pref.langCd() != null ? pref.langCd() : (login == null ? "vi" : login.name().toLowerCase(Locale.ROOT));
         Map<String, Object> shortcuts = json.map(pref.shortcutsJson());
         return new MeResponse(userId, TenantContext.currentUserNm(), lang, TenantContext.currentIsAdmin(), items,
-                working, props.maxCompanies(), shortcuts == null ? Map.of() : shortcuts);
+                working, props.maxCompanies(), shortcuts == null ? Map.of() : shortcuts,
+                scope.sub() ? "sub" : "owner",
+                scope.sub() ? AccountScope.PERMS.stream().filter(scope::has).toList() : AccountScope.PERMS);
     }
 
     public MeResponse savePreferences(PreferenceRequest req) {
@@ -54,7 +58,7 @@ public class MeService {
         if (req.defaultCompanyMst() != null && !req.defaultCompanyMst().isBlank()) {
             defaultMst = guard.requireCompany(req.defaultCompanyMst()).mst();
         }
-        preferences.upsert(guard.ownerId(),
+        preferences.upsert(guard.userId(),
                 req.langCd() == null ? null : req.langCd().toLowerCase(Locale.ROOT),
                 defaultMst,
                 req.shortcuts() == null ? null : json.write(req.shortcuts()));

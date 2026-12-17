@@ -100,4 +100,9 @@ public final class JobLockNames {
      * repair by redoing the OAuth consent flow.
      */
     public static final String ZALO_TOKEN_REFRESH = "ZaloTokenRefreshJob.run";
+
+    // ── WeInvoice ───────────────────────────────────────────────────────────
+
+    /** Daily "trial ends in 3 days" e-mail (UI Spec v1.4 C8). One sender across nodes. */
+    public static final String WEINVOICE_TRIAL_REMINDER = "weinvoice-trial-reminder";
 }

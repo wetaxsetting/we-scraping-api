@@ -60,6 +60,7 @@ public class InvoiceActionService {
      * code (symbol K…) are reported, not queued — GDT keeps no XML for them.
      */
     public FetchXmlResult fetchMissingXml(IdsRequest req) {
+        guard.requirePerm("sync");
         CompanyRow company = guard.requireCompany(req.companyMst());
         String ownerId = guard.ownerId();
         List<Long> ids = WeInvoiceIds.parseAll(req.ids(), "ids");
@@ -77,6 +78,7 @@ public class InvoiceActionService {
 
     /** "Lấy PDF gốc ngay": queues the provider lookup for one invoice. */
     public RequestAccepted fetchOriginalPdf(String invoiceId) {
+        guard.requirePerm("sync");
         long id = WeInvoiceIds.parse(invoiceId, "id");
         InvoiceRef ref = guard.requireInvoice(id);
         long requestId = requests.queue(ref.companyMst(), EngineRequestService.FETCH_PDF, "MANUAL",
@@ -89,6 +91,7 @@ public class InvoiceActionService {
      * link) and queues a PDF fetch with it.
      */
     public RequestAccepted setLookupCode(String invoiceId, LookupCodeRequest req) {
+        guard.requirePerm("sync");
         long id = WeInvoiceIds.parse(invoiceId, "id");
         InvoiceRef ref = guard.requireInvoice(id);
         String input = req.code().trim();
@@ -118,6 +121,7 @@ public class InvoiceActionService {
 
     /** Adds or removes one tag on the invoices the user may see; returns how many were targeted. */
     public int assignTag(TagAssignRequest req) {
+        guard.requirePerm("tag");
         String ownerId = guard.ownerId();
         long tagId = WeInvoiceIds.parse(req.tagId(), "tag_id");
         tags.find(ownerId, tagId).orElseThrow(() -> new BusinessException("WBE3013"));

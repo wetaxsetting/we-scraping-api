@@ -53,6 +53,7 @@ public class UploadService {
     }
 
     public UploadResponse create(String companyMst, List<MultipartFile> files) {
+        guard.requirePerm("upload");
         CompanyRow company = guard.requireCompany(companyMst);
         List<MultipartFile> list = files == null ? List.of() : files.stream().filter(f -> f != null && !f.isEmpty()).toList();
         if (list.isEmpty()) {
@@ -99,6 +100,7 @@ public class UploadService {
      * the batch's files that belong to it.
      */
     public RequestAccepted adopt(String uploadId, AdoptRequest req) {
+        guard.requirePerm("upload");
         long id = WeInvoiceIds.parse(uploadId, "upload_id");
         uploads.findBatch(guard.ownerId(), id).orElseThrow(() -> new BusinessException("WBE3015"));
         String mst = WeInvoiceIds.requireTaxId(req.companyMst());
@@ -118,6 +120,7 @@ public class UploadService {
     }
 
     public void delete(String uploadId) {
+        guard.requirePerm("upload");
         long id = WeInvoiceIds.parse(uploadId, "upload_id");
         if (uploads.softDelete(guard.ownerId(), id, guard.userId()) == 0) {
             throw new BusinessException("WBE3015");

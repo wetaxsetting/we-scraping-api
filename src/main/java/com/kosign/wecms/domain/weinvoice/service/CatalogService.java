@@ -49,6 +49,7 @@ public class CatalogService {
     }
 
     public TagItem createTag(TagRequest req) {
+        guard.requirePerm("tag");
         String ownerId = guard.ownerId();
         String name = req.name() == null ? "" : req.name().trim();
         if (name.isEmpty()) {
@@ -62,6 +63,7 @@ public class CatalogService {
     }
 
     public TagItem updateTag(String tagId, TagRequest req) {
+        guard.requirePerm("tag");
         String ownerId = guard.ownerId();
         long id = WeInvoiceIds.parse(tagId, "id");
         tags.find(ownerId, id).orElseThrow(() -> new BusinessException("WBE3013"));
@@ -77,6 +79,7 @@ public class CatalogService {
     }
 
     public void deleteTag(String tagId) {
+        guard.requirePerm("tag");
         long id = WeInvoiceIds.parse(tagId, "id");
         if (tags.delete(guard.ownerId(), id) == 0) {
             throw new BusinessException("WBE3013");

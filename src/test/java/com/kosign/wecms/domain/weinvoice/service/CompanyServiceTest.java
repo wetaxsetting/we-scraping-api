@@ -50,6 +50,7 @@ class CompanyServiceTest {
     void setUp() {
         when(guard.ownerId()).thenReturn(OWNER);
         when(guard.userId()).thenReturn(OWNER);
+        when(guard.visibleCompanies()).thenAnswer(i -> companies.listActive(OWNER));
         when(cipher.encrypt(anyString())).thenAnswer(inv -> "v1:enc(" + inv.getArgument(0).hashCode() + ")");
         service = new CompanyService(companies, guard, cipher, scraping, WeInvoiceTestProps.enabled("", 2));
     }

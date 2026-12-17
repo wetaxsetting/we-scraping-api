@@ -641,6 +641,17 @@ wecms:
       client-secret: ${WECMS_WEINVOICE_MS_CLIENT_SECRET}
       redirect-uri: ${WECMS_WEINVOICE_MS_REDIRECT_URI}
     web-base-url: ${WECMS_WEINVOICE_WEB_BASE_URL}
+    # System e-mail (UI Spec v1.4 §3.24) — OPTIONAL like microsoft.*: blank host = no e-mail is sent.
+    # Sent through this SMTP server only (the browser never sees the password).
+    mail-sender:
+      host: ${WECMS_WEINVOICE_SMTP_HOST}
+      port: ${WECMS_WEINVOICE_SMTP_PORT}
+      username: ${WECMS_WEINVOICE_SMTP_USERNAME}
+      password: ${WECMS_WEINVOICE_SMTP_PASSWORD}
+      starttls: ${WECMS_WEINVOICE_SMTP_STARTTLS}
+      from: ${WECMS_WEINVOICE_MAIL_FROM}
+      support-email: ${WECMS_WEINVOICE_SUPPORT_EMAIL}
+      hotline: ${WECMS_WEINVOICE_HOTLINE}
 
 # =============================================================================
 # Haengsung ERP integration

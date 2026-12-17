@@ -19,5 +19,9 @@ public record MeResponse(
         List<CompanyItem> companies,
         String workingCompanyMst,
         Integer maxCompanies,
-        Map<String, Object> shortcuts) {
+        Map<String, Object> shortcuts,
+        /** {@code owner} or {@code sub} (G5). */
+        String role,
+        /** Permissions of a sub-account; every permission for an owner (§3.10). */
+        List<String> perms) {
 }

@@ -94,6 +94,7 @@ public class InvoiceExportService {
      * {@code ids} when rows are ticked (§3.6). File {@code WeInvoice_<MuaVao|BanRa|TatCa>_<MST>_<from>_<to>.xlsx}.
      */
     public void excel(InvoiceFilter filter, HttpServletResponse response) {
+        guard.requirePerm("download");
         InvoiceCriteria c = queries.criteria(filter);
         long count = invoices.kpis(c).count();
         if (count > ExcelExportService.MAX_ROWS) {
@@ -121,6 +122,7 @@ public class InvoiceExportService {
      * ({@code winv_sync_cvrg}) gets {@code __THIEU}. Scope: the filter, or the ticked {@code ids} (§3.6).
      */
     public void cqtList(InvoiceFilter filter, HttpServletResponse response) {
+        guard.requirePerm("download");
         InvoiceCriteria c = queries.criteria(filter);
         List<Long> ids = c.ids() != null && !c.ids().isEmpty() ? c.ids()
                 : invoices.ids(c, InvoiceQueryRepository.MAX_IDS + 1);
@@ -214,6 +216,7 @@ public class InvoiceExportService {
     }
 
     public void zip(ExportZipRequest req, HttpServletResponse response) {
+        guard.requirePerm("download");
         CompanyRow company = guard.requireCompany(req.companyMst());
         String ownerId = guard.ownerId();
         List<Long> ids = scopeIds(company.mst(), req.ids(), req.filter());

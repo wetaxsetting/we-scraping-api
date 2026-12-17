@@ -51,11 +51,12 @@ public class CompanyService {
     }
 
     public CompanyListResponse list() {
-        List<CompanyItem> items = companies.listActive(guard.ownerId()).stream().map(CompanyService::toItem).toList();
+        List<CompanyItem> items = guard.visibleCompanies().stream().map(CompanyService::toItem).toList();
         return new CompanyListResponse(items, new CompanyListResponse.Quota(items.size(), props.maxCompanies()));
     }
 
     public CompanyItem create(CompanyCreateRequest req) {
+        guard.requireOwner();   // a sub-account could not see a new MST anyway (G5)
         String ownerId = guard.ownerId();
         String mst = WeInvoiceIds.requireTaxId(req.companyMst());
         Optional<CompanyRow> existing = companies.find(ownerId, mst);
@@ -99,6 +100,7 @@ public class CompanyService {
      * "Thêm MST … và nhập"). Already managed → no change.
      */
     public void addPending(String mst) {
+        if (guard.scope().sub()) return;   // only the owner extends the MST list (G5)
         String ownerId = guard.ownerId();
         Optional<CompanyRow> existing = companies.find(ownerId, mst);
         if (existing.isPresent() && !existing.get().deleted()) return;
@@ -107,6 +109,7 @@ public class CompanyService {
     }
 
     public CompanyItem changePassword(String mst, CompanyPasswordRequest req) {
+        guard.requirePerm("connect");
         String ownerId = guard.ownerId();
         CompanyRow row = guard.requireOwnRow(mst);
         String newUsername = blankToNull(req.gdtUsername());
@@ -129,6 +132,7 @@ public class CompanyService {
     }
 
     public CompanyItem patch(String mst, CompanyPatchRequest req) {
+        guard.requirePerm("connect");
         String ownerId = guard.ownerId();
         CompanyRow row = guard.requireOwnRow(mst);
         if (req.label() != null) {
@@ -146,6 +150,7 @@ public class CompanyService {
      * the backend never writes engine tables.
      */
     public void delete(String mst) {
+        guard.requireOwner();
         CompanyRow row = guard.requireOwnRow(mst);
         companies.softDelete(guard.ownerId(), row.mst(), guard.userId());
     }

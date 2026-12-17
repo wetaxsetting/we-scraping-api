@@ -118,6 +118,9 @@ class EndpointAuthorizationCoverageTest {
             "WeInvoiceVatDeclarationController", // /weinvoice/companies/{mst}/vat-declarations/** (2026-11-25; MST via CompanyAccessGuard)
             "WeInvoiceLedgerController",     // /weinvoice/companies/{mst}/ledger/**, /catalog/** (2026-12-02; MST via CompanyAccessGuard)
             "WeInvoiceJournalController",    // /weinvoice/companies/{mst}/journal/** (2026-12-02; MST via CompanyAccessGuard)
+            "WeInvoiceAccountController",    // /weinvoice/account/** (2026-12-17; the signed-in WeInvoice user's own profile / password)
+            "WeInvoiceSubAccountController", // /weinvoice/sub-accounts/** (2026-12-17; owner-only via CompanyAccessGuard.requireOwner)
+            "WeInvoiceAuthController",       // /auth/signup|find-id|password-reset|invite/** (2026-12-17; permitAll, IP throttled)
             // --- WeInvoice Partner API: WeCMS server → WeInvoice, no user / JWT; gated by PartnerApiKeyFilter (X-Api-Key) ---
             "PartnerEInvoiceController"      // /api/partner/v1/einvoices/**
     );

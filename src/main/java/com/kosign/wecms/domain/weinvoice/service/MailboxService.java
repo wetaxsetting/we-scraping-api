@@ -102,6 +102,7 @@ public class MailboxService {
 
     /** Connects a Gmail (app password) or company IMAP mailbox; the same address again updates its row. */
     public MailboxItem create(MailboxSaveRequest req) {
+        guard.requirePerm("connect");
         db.requireEnabled(); // before the engine is asked anything
         String ownerId = guard.ownerId();
         String kind = code(req.kind());
@@ -124,6 +125,7 @@ public class MailboxService {
      * settings. A Microsoft mailbox keeps its sign-in: only folders and scope change.
      */
     public MailboxItem update(String mailboxId, MailboxSaveRequest req) {
+        guard.requirePerm("connect");
         String ownerId = guard.ownerId();
         long id = WeInvoiceIds.parse(mailboxId, "id");
         MailboxRow row = mailboxes.find(ownerId, id).orElseThrow(() -> new BusinessException("WBE3031"));
@@ -152,6 +154,7 @@ public class MailboxService {
 
     /** Disconnects (soft delete, secret erased). Invoices already collected stay. */
     public void delete(String mailboxId) {
+        guard.requirePerm("connect");
         String ownerId = guard.ownerId();
         long id = WeInvoiceIds.parse(mailboxId, "id");
         if (mailboxes.softDelete(ownerId, id, guard.userId()) == 0) {
@@ -161,6 +164,7 @@ public class MailboxService {
 
     /** "Scan now": queues engine request {@code MAIL_SCAN {mailbox_id}}; progress via {@code GET /requests/{id}}. */
     public RequestAccepted scan(String mailboxId) {
+        guard.requirePerm("sync");
         String ownerId = guard.ownerId();
         long id = WeInvoiceIds.parse(mailboxId, "id");
         MailboxRow row = mailboxes.find(ownerId, id).orElseThrow(() -> new BusinessException("WBE3031"));
@@ -170,6 +174,7 @@ public class MailboxService {
 
     /** Microsoft sign-in URL with a signed 10-minute state; {@code WBE3032} when sign-in is not configured. */
     public MicrosoftAuthorizeResponse microsoftAuthorize(String companyScope, String companyMst, List<String> folders) {
+        guard.requirePerm("connect");
         db.requireEnabled();
         if (!microsoft.configured()) {
             throw new BusinessException("WBE3032");

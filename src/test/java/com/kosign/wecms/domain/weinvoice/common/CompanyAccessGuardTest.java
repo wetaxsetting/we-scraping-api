@@ -190,4 +190,70 @@ class CompanyAccessGuardTest {
     void noUserIsAccessDenied() {
         assertThatThrownBy(guard::ownerId).isInstanceOf(AccessDeniedException.class);
     }
+
+    // ---------------------------------------------------------------- G5 sub-accounts (2026-12-17)
+
+    private static final String SUB = "ketoan01";
+
+    @SuppressWarnings("unchecked")
+    private void subRow(String owner, String msts, String perms, String status) throws Exception {
+        NamedParameterJdbcTemplate jdbc = mock(NamedParameterJdbcTemplate.class);
+        when(db.enabled()).thenReturn(true);
+        when(db.jdbc()).thenReturn(jdbc);
+        when(db.sql(anyString())).thenAnswer(i -> i.getArgument(0));
+        java.sql.ResultSet rs = mock(java.sql.ResultSet.class);
+        when(rs.getString("owner_id")).thenReturn(owner);
+        when(rs.getString("msts")).thenReturn(msts);
+        when(rs.getString("perm_list")).thenReturn(perms);
+        when(rs.getString("stts")).thenReturn(status);
+        when(jdbc.query(anyString(), any(SqlParameterSource.class), any(RowMapper.class))).thenAnswer(i -> {
+            Object mapped = ((RowMapper<?>) i.getArgument(2)).mapRow(rs, 0);
+            return java.util.Collections.singletonList(mapped);
+        });
+    }
+
+    @Test
+    void weCmsTokenIsAlwaysAnOwner_withoutQueryingSubAccounts() {
+        TenantContext.set(USER, BIZ, LangCd.VI);
+        AccountScope s = guard.scope();
+        assertThat(s.sub()).isFalse();
+        assertThat(s.ownerId()).isEqualTo(USER);
+        verify(db, never()).jdbc();
+    }
+
+    @Test
+    void subAccountWorksOnItsOwnersRows_withinItsTaxCodesAndPermissions() throws Exception {
+        TenantContext.set(SUB, "WEINVOICE", LangCd.VI);
+        subRow(USER, "1201496252", "view,download", "ACTIVE");
+        when(companies.listActive(USER)).thenReturn(List.of(row(USER, "1201496252", false), row(USER, "0101243150", false)));
+        when(companies.find(USER, "0101243150")).thenReturn(Optional.of(row(USER, "0101243150", false)));
+
+        assertThat(guard.ownerId()).isEqualTo(USER);
+        assertThat(guard.visibleCompanies()).extracting(CompanyRow::mst).containsExactly("1201496252");
+        assertThatThrownBy(() -> guard.requireCompany("0101243150")).hasMessage("WBE3002");
+        guard.requirePerm("download");
+        assertThatThrownBy(() -> guard.requirePerm("sync")).hasMessage("WBE3067");
+        assertThatThrownBy(guard::requireOwner).hasMessage("WBE3066");
+    }
+
+    @Test
+    void lockedSubAccountIsDenied_neverTreatedAsAnOwner() throws Exception {
+        TenantContext.set(SUB, "WEINVOICE", LangCd.VI);
+        subRow(USER, "1201496252", "view", "LOCKED");
+        assertThatThrownBy(guard::scope).isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    void weInvoiceOwnerWithoutSubRow_hasEveryPermission() throws Exception {
+        TenantContext.set(USER, "WEINVOICE", LangCd.VI);
+        NamedParameterJdbcTemplate jdbc = mock(NamedParameterJdbcTemplate.class);
+        when(db.enabled()).thenReturn(true);
+        when(db.jdbc()).thenReturn(jdbc);
+        when(db.sql(anyString())).thenAnswer(i -> i.getArgument(0));
+        when(jdbc.query(anyString(), any(SqlParameterSource.class), any(RowMapper.class))).thenReturn(List.of());
+
+        guard.requireOwner();
+        for (String p : AccountScope.PERMS) guard.requirePerm(p);
+        assertThat(guard.ownerId()).isEqualTo(USER);
+    }
 }
